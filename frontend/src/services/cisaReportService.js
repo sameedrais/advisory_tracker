@@ -11,7 +11,7 @@ class CISAReportService {
   async previewAdvisories(month, year, page = 1, pageSize = 10) {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/admin/preview-cisa-advisories`, {
+      const response = await fetch(`${API_BASE_URL}/admin/preview-cisa-advisories`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -41,7 +41,7 @@ class CISAReportService {
   async generateReport(month, year) {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/api/admin/generate-cisa-report`, {
+      const response = await fetch(`${API_BASE_URL}/admin/generate-cisa-report`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

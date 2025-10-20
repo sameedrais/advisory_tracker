@@ -6,7 +6,7 @@ const fs = require('fs').promises;
 
 class CISAService {
   constructor() {
-    this.baseUrl = 'https://www.cisa.gov/news-events/cybersecurity-advisories';
+    this.baseUrl = 'https://www.cisa.gov/news-events/ics-advisories';
     // Default to ICS Advisory filter
     this.advisoryTypeFilter = '?f%5B0%5D=advisory_type%3A95';
   }
@@ -44,11 +44,16 @@ class CISAService {
     // Method 1: Look for Equipment in <li> tags with <strong>Equipment</strong> (original logic)
     $('li').each((_, li) => {
       const html = $(li).html() || '';
-      if (!productName && /<strong>\s*Equipment\s*<\/strong>\s*:/i.test(html)) {
-        const m = $(li).text().trim().match(/^Equipment\s*:\s*(.+)$/i);
+    
+      if (!productName && /<strong>\s*Equipment\s*:?\s*<\/strong>\s*:?\s*/i.test(html)) {
+        const text = $(li).text().trim();
+        const m = text.match(/^Equipment\s*:?\s*(.+)$/i);
+        console.log("found product in method1:", m);
+        
         if (m) productName = m[1].trim();
       }
     });
+
     
     // Method 2: Look for other product-related patterns in various HTML elements
     if (!productName) {
