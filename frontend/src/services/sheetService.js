@@ -248,6 +248,7 @@ const sheetService = {
   getSheetByTeams: async (sheetId) => {
     try {
       const response = await apiClient.get(`/sheets/${sheetId}/team-views`);
+      console.log("getSheetByTeams response:",response)
       return response.data;
     } catch (error) {
       throw error.response?.data || { message: 'Failed to fetch team views' };

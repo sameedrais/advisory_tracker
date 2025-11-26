@@ -29,14 +29,18 @@ const AllEntriesView = () => {
   }, [entries, filters]);
 
   const fetchAllEntries = async () => {
+    console.log('in here fetching entries')
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
-      const response = await axios.get('/api/sheet-entries', {
+      // console.log(token)
+      const response = await axios.get('http://localhost:3000/api/sheet-entries', {
         headers: {
           'Authorization': `Bearer ${token}`
         }
       });
+
+      console.log("response is",response)
 
       setEntries(response.data);
       calculateStats(response.data);

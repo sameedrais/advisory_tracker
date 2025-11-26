@@ -3,13 +3,16 @@ const db = require('../config/db');
 
 const requireAuth = async (req, res, next) => {
   try {
+    // console.log("in this request")
     const token = req.header('Authorization')?.replace('Bearer ', '');
-    
+    // console.log("token is",token)
     if (!token) {
       return res.status(401).json({ error: 'Access denied. No token provided.' });
     }
 
+    // console.log("trying to parse jwt token")
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // console.log("decoded is",decoded)
     const user = await db('users')
       .select('users.id', 'users.username', 'users.email', 'roles.name as role', 'users.is_active', 'users.team_id')
       .leftJoin('roles', 'users.role_id', 'roles.id')
@@ -30,6 +33,7 @@ const requireAuth = async (req, res, next) => {
     req.user = user;
     next();
   } catch (error) {
+    console.log("error is",error)
     res.status(401).json({ error: 'Invalid token.' });
   }
 };

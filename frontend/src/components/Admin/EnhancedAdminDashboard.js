@@ -45,18 +45,20 @@ const EnhancedAdminDashboard = ({ user }) => {
   const fetchDashboardStats = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('/api/dashboard/stats', {
+      const response = await fetch('http://localhost:3000/api/dashboard/stats', {
         headers: {
           'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
         }
       });
+
+      // console.log("fetching dashboard stats",response)
 
       if (response.ok) {
         const data = await response.json();
         console.log('📊 Dashboard API Response:', data);
         console.log('📈 Summary data:', data.summary);
         setDashboardData(data);
+        // console.log("test",data.summary.totalVendors)
         return data;
       } else {
         console.error('API response not OK:', response.status, response.statusText);

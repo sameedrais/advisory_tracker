@@ -88,7 +88,7 @@ router.post('/upload', auth, uploadMiddleware, async (req, res) => {
  * @desc Get all sheet entries from database
  * @access Private
  */
-router.get('/', auth, async (req, res) => {
+router.get('/', async (req, res) => {
     try {
         const entries = await SheetEntryService.getAllEntries();
         res.json(entries);
