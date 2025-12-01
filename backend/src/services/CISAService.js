@@ -3,6 +3,8 @@ const cheerio = require('cheerio');
 const XLSX = require('xlsx');
 const path = require('path');
 const fs = require('fs').promises;
+const HttpProxyAgent = require('http-proxy-agent');
+const HttpsProxyAgent = require('https-proxy-agent');
 
 class CISAService {
   constructor() {
@@ -13,11 +15,26 @@ class CISAService {
 
   async fetchAdvisoryDetails(url) {
     if (!url) return {};
+
+    const httpProxy = process.env.HTTP_PROXY || process.env.http_proxy || null;
+    const httpsProxy = process.env.HTTPS_PROXY || process.env.https_proxy || httpProxy;
+
+    let agent = null;
+
+    if (httpsProxy && url.startsWith("https://")) {
+      agent = new HttpsProxyAgent(httpsProxy);
+    } else if (httpProxy && url.startsWith("http://")) {
+      agent = new HttpProxyAgent(httpProxy);
+    }
+
     const response = await axios.get(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
       },
-      timeout: 30000
+      timeout: 30000,
+      proxy: false,
+      httpAgent: agent,
+      httpsAgent: agent
     });
     const $ = cheerio.load(response.data);
 

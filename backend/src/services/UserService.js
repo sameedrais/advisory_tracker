@@ -158,6 +158,8 @@ class UserService {
     // Get user permissions
     const permissions = await User.getUserPermissions(user.id);
 
+    console.log(process.env.JWT_SECRET)
+
     // Generate JWT token
     const token = jwt.sign(
       { 
