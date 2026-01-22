@@ -358,9 +358,14 @@ const TeamSubmissionTable = ({ sheetId }) => {
   const [modalLoading, setModalLoading] = useState(false);
 
   const teams = [
-    { id: 1, name: 'Generation', key: 'generation' },
     { id: 2, name: 'Distribution', key: 'distribution' },
-    { id: 3, name: 'Transmission', key: 'transmission' }
+    { id: 4, name: 'BQPS-I', key: 'bqps1' },
+    { id: 5, name: 'BQPS-II', key: 'bqps2' },
+    { id: 6, name: 'BQPS-III', key: 'bqps3' },
+    { id: 7, name: 'KPC', key: 'kpc' },
+    { id: 8, name: 'SCADA', key: 'scada'},
+    { id: 9, name: 'GSMP', key: 'gsmp'},
+    { id: 10, name: 'Telecom', key: 'telecom'}
   ];
 
   useEffect(() => {

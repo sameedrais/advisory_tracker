@@ -10,8 +10,8 @@ const AdminUserManagement = () => {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [resetLoading, setResetLoading] = useState({});
   
-  // Define the three operational teams
-  const operationalTeams = ['generation', 'distribution', 'transmission'];
+  // Define the operational teams
+  const operationalTeams = ['distribution', 'BQPS1', 'BQPS2', 'BQPS3', 'KPC', 'SCADA', 'GSMP', 'telecom'];
   
   const [newUser, setNewUser] = useState({
     username: '',
@@ -259,7 +259,7 @@ const AdminUserManagement = () => {
                       </select>
                       <div className="form-text">
                         <i className="fas fa-info-circle me-1"></i>
-                        Assign user to one of the three operational teams (Generation, Distribution, Transmission)
+                        Assign user to one of the operational teams
                       </div>
                     </div>
                   </div>

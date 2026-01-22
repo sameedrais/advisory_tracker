@@ -33,8 +33,8 @@ const AllEntriesView = () => {
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
-      // console.log(token)
-      const response = await axios.get('http://localhost:3000/api/sheet-entries', {
+      console.log(token)
+      const response = await axios.get('http://172.24.22.50/api/sheet-entries', {
         headers: {
           'Authorization': `Bearer ${token}`
         }

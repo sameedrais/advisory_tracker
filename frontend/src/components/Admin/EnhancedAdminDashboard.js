@@ -45,7 +45,7 @@ const EnhancedAdminDashboard = ({ user }) => {
   const fetchDashboardStats = async () => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:3000/api/dashboard/stats', {
+      const response = await fetch('http://172.24.22.50/api/dashboard/stats', {
         headers: {
           'Authorization': `Bearer ${token}`,
         }

@@ -1,4 +1,4 @@
-const axios = require('axios');
+const axios = require('./axios-proxy');
 const cheerio = require('cheerio');
 const XLSX = require('xlsx');
 const path = require('path');
@@ -16,26 +16,13 @@ class CISAService {
   async fetchAdvisoryDetails(url) {
     if (!url) return {};
 
-    const httpProxy = process.env.HTTP_PROXY || process.env.http_proxy || null;
-    const httpsProxy = process.env.HTTPS_PROXY || process.env.https_proxy || httpProxy;
-
-    let agent = null;
-
-    if (httpsProxy && url.startsWith("https://")) {
-      agent = new HttpsProxyAgent(httpsProxy);
-    } else if (httpProxy && url.startsWith("http://")) {
-      agent = new HttpProxyAgent(httpProxy);
-    }
-
     const response = await axios.get(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
       },
-      timeout: 30000,
-      proxy: false,
-      httpAgent: agent,
-      httpsAgent: agent
+      timeout: 30000
     });
+
     const $ = cheerio.load(response.data);
 
     // Vendor from Vendor section or list item
@@ -372,7 +359,8 @@ class CISAService {
               console.log(`✅ Found advisory: ${advisoryId} - ${title}`);
             }
           } catch (error) {
-            console.error('Error parsing advisory:', error);
+            //console.error('Error parsing advisory:', error);
+		console.error('there was an error here');
           }
         });
         
@@ -421,8 +409,8 @@ class CISAService {
       return advisories.sort((a, b) => new Date(b.date) - new Date(a.date)); // Sort by date descending
       
     } catch (error) {
-      console.error('Error scraping CISA advisories:', error);
-      throw new Error(`Failed to scrape CISA advisories: ${error.message}`);
+      //console.error('Error scraping CISA advisories:', error);
+      throw new Error(`Failed to scrape CISA advisories:`);
     }
   }
 
