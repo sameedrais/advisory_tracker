@@ -22,6 +22,97 @@ const TeamSheetEditor = () => {
   const [displayMode, setDisplayMode] = useState('all'); // 'all' or 'edited'
   const [isUpdateMode, setIsUpdateMode] = useState(false);
   const [highlightedEntryId, setHighlightedEntryId] = useState(null);
+  const [sortConfig, setSortConfig] = useState({
+    column: null,
+    direction: 'asc'
+  });
+
+  const RISK_RANK = {
+    Critical: 4,
+    High: 3,
+    Medium: 2,
+    Low: 1
+  };
+
+  const DEPLOYED_RANK = {
+    Y: 1,
+    N: 0
+  };
+
+  const STATUS_RANK = {
+    'Not Started': 1,
+    'In Progress': 2,
+    'Completed': 3
+  };
+
+
+  const getSortableValue = (entry, column) => {
+    const entryId = entry.original_entry_id || entry.id;
+
+    switch (column) {
+      case 'vendor':
+        return (entry.vendor_name || entry.oem_vendor || '').toLowerCase();
+
+      case 'product':
+        return (entry.product_name || '').toLowerCase();
+
+      case 'risk':
+        return RISK_RANK[entry.original_risk_level || entry.risk_level] || 0;
+
+      case 'deployed':
+        return DEPLOYED_RANK[responses[entryId]?.deployed_in_ke] ?? -1;
+
+      case 'impl_date': {
+        const date = responses[entryId]?.implementation_date;
+        return date ? new Date(date).getTime() : null;
+      }
+
+      case 'status':
+        return STATUS_RANK[responses[entryId]?.current_status] || 0;
+
+      default:
+        return '';
+    }
+  };
+
+  const sortEntries = (entriesToSort) => {
+    if (!sortConfig.column) return entriesToSort;
+
+    const sorted = [...entriesToSort].sort((a, b) => {
+      const valA = getSortableValue(a, sortConfig.column);
+      const valB = getSortableValue(b, sortConfig.column);
+
+      if (sortConfig.column === 'impl_date'){
+        if (valA === null & valB === null) return 0;
+
+        if (valA === null) return 1;
+
+        if (valB === null) return -1;
+
+        return sortConfig.direction === 'asc' ? valB - valA : valA - valB;
+      }
+
+
+      if (valA < valB) return sortConfig.direction === 'asc' ? -1 : 1;
+      if (valA > valB) return sortConfig.direction === 'asc' ? 1 : -1;
+      return 0;
+    });
+
+    return sorted;
+  };
+
+  const handleSort = (column) => {
+    setSortConfig((prev) => {
+      if (prev.column === column) {
+        return {
+          column,
+          direction: prev.direction === 'asc' ? 'desc' : 'asc'
+        };
+      }
+      return { column, direction: 'asc' };
+    });
+  };
+
 
   // Handle URL parameters for entry highlighting
   useEffect(() => {
@@ -214,10 +305,6 @@ const TeamSheetEditor = () => {
     initialLoad();
     setUser(authService.getCurrentUser());
   }, [sheetId, loadSheetData]);
-
-
-
-
 
   // Timer effect for submit button availability
   useEffect(() => {
@@ -649,6 +736,8 @@ const TeamSheetEditor = () => {
     }
   };
 
+
+
   if (loading) {
     return (
       <div className="container-fluid p-4">
@@ -849,16 +938,46 @@ const TeamSheetEditor = () => {
                 <table className="table table-hover mb-0">
                   <thead className="table-light">
                     <tr>
-                      <th style={{minWidth: '120px'}}>OEM/Vendor</th>
-                      <th style={{minWidth: '120px'}}>Product Name</th>
+                      <th
+                        style={{ minWidth: '120px', cursor: 'pointer' }}
+                        onClick={() => handleSort('vendor')}
+                      >
+                        OEM/Vendor {sortConfig.column === 'vendor' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
+                      </th>
+                      <th
+                        style={{ minWidth: '120px', cursor: 'pointer' }}
+                        onClick={() => handleSort('product')}
+                      >
+                        Product Name {sortConfig.column === 'product' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
+                      </th>
                       <th style={{minWidth: '150px'}}>Source</th>
-                      <th style={{minWidth: '80px'}}>Risk Level</th>
+                      <th
+                        style={{ minWidth: '80px', cursor: 'pointer' }}
+                        onClick={() => handleSort('risk')}
+                      >
+                        Risk Level {sortConfig.column === 'risk' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
+                      </th>
                       <th style={{minWidth: '100px'}}>CVE</th>
-                      <th style={{minWidth: '120px'}}>Deployed in KE</th>
-                      <th style={{minWidth: '200px'}}>Patching</th>
+                      <th
+                        style={{ minWidth: '120px', cursor: 'pointer' }}
+                        onClick={() => handleSort('deployed')}
+                      >
+                        Deployed in KE {sortConfig.column === 'deployed' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
+                      </th>
+                      <th
+                        style={{ minWidth: '200px', cursor: 'pointer' }}
+                        onClick={() => handleSort('impl_date')}
+                      >
+                        Patching {sortConfig.column === 'impl_date' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
+                      </th>
                       <th style={{minWidth: '120px'}}>Vendor Contacted</th>
                       <th style={{minWidth: '150px'}}>Compensatory Controls</th>
-                      <th style={{minWidth: '100px'}}>Status</th>
+                      <th
+                        style={{ minWidth: '100px', cursor: 'pointer' }}
+                        onClick={() => handleSort('status')}
+                      >
+                        Status {sortConfig.column === 'status' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
+                      </th>
                       <th style={{minWidth: '150px'}}>Comments</th>
                       <th style={{minWidth: '100px'}}>Month/Year</th>
                     </tr>
@@ -883,7 +1002,7 @@ const TeamSheetEditor = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {getCurrentEntries().map((entry) => (
+                    {sortEntries(getCurrentEntries()).map((entry) => (
                       <tr 
                         key={entry.id}
                         id={`entry-${entry.original_entry_id || entry.id}`}
@@ -1100,7 +1219,6 @@ const TeamSheetEditor = () => {
                                 <option value="Not Started">Not Started</option>
                                 <option value="In Progress">In Progress</option>
                                 <option value="Completed">Completed</option>
-                                <option value="Blocked">Blocked</option>
                               </select>
                               {sheet.assignment_status === 'completed' && (
                                 <small className="text-warning d-block mt-1">
