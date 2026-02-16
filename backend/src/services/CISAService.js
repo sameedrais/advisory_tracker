@@ -13,7 +13,7 @@ class CISAService {
     this.advisoryTypeFilter = '?f%5B0%5D=advisory_type%3A95';
   }
 
-  async fetchAdvisoryDetails(url) {
+  async fetchOldAdvisoryDetails(url) {
     if (!url) return {};
 
     const response = await axios.get(url, {
@@ -204,6 +204,95 @@ class CISAService {
     
     return { vendor, productName, cves: Array.from(cves), cvss: maxScore, riskLevel };
   }
+
+  async fetchAdvisoryDetails(url) {
+    if (!url) return {};
+
+    // 1️⃣ Load advisory page
+    const response = await axios.get(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+      },
+      timeout: 30000
+    });
+
+    const $ = cheerio.load(response.data);
+
+    // 2️⃣ Find CSAF link
+    let csafUrl = '';
+
+    $('a').each((_, el) => {
+      const href = $(el).attr('href');
+
+      if (
+        href &&
+        href.includes('github.com/cisagov/CSAF/blob/') &&
+        href.endsWith('.json')
+      ) {
+        csafUrl = href;
+      }
+    });
+
+    // 🚨 If no valid JSON CSAF link → use old parser
+    if (!csafUrl) {
+      console.log("🔁 Old advisory detected (no specific CSAF JSON link)");
+      return await this.fetchOldAdvisoryDetails(url);
+    }
+
+    console.log("🆕 New CSAF advisory detected");
+
+    // 3️⃣ Convert blob → raw
+    csafUrl = csafUrl
+      .replace('github.com', 'raw.githubusercontent.com')
+      .replace('/blob/', '/');
+
+    // 4️⃣ Fetch CSAF JSON
+    const csafResponse = await axios.get(csafUrl, { timeout: 30000 });
+    const data = csafResponse.data;
+
+    // 5️⃣ Extract vendor
+    const vendor =
+      data.product_tree?.branches?.[0]?.name || '';
+
+    // 6️⃣ Extract product name
+    const productName =
+      data.product_tree?.branches?.[0]?.branches?.[0]?.name || '';
+
+    // 7️⃣ Extract CVEs
+    const cves = new Set();
+    (data.vulnerabilities || []).forEach(v => {
+      if (v.cve) cves.add(v.cve.toUpperCase());
+    });
+
+    // 8️⃣ Extract highest CVSS
+    let maxScore = null;
+
+    (data.vulnerabilities || []).forEach(v => {
+      (v.scores || []).forEach(score => {
+        const val =
+          score.cvss_v3?.baseScore ??
+          score.cvss_v4?.baseScore ??
+          null;
+
+        if (typeof val === 'number') {
+          maxScore = Math.max(maxScore ?? 0, val);
+        }
+      });
+    });
+
+    const riskLevel = this.calculateRiskLevel(maxScore);
+
+    return {
+      vendor,
+      productName,
+      cves: Array.from(cves),
+      cvss: maxScore,
+      riskLevel
+    };
+  }
+
+
+
 
   calculateRiskLevel(score) {
     if (score == null || isNaN(score)) return '';
