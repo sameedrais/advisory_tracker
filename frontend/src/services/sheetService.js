@@ -323,6 +323,19 @@ const sheetService = {
     } catch (error) {
       throw error.response?.data || { message: 'Failed to fetch team sheet data' };
     }
+  },
+
+  // Admin-only: Push sheet to specific team
+  pushSheetToTeam: async (sheetId, teamId) => {
+    try {
+      const response = await apiClient.post(`/admin/sheets/${sheetId}/push`, {
+        teamId
+      });
+      return response.data;
+    } catch (error) {
+      console.error('❌ pushSheetToTeam error:', error);
+      throw error.response?.data || { message: 'Failed to push sheet to team' };
+    }
   }
 };
 

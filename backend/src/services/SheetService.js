@@ -160,10 +160,6 @@ class SheetService {
       throw new Error('Sheet not found');
     }
 
-    if (sheet.status === 'distributed') {
-      throw new Error('Sheet has already been distributed');
-    }
-
     // Verify all teams exist
     for (const teamId of teamIds) {
       const team = await Team.findById(teamId);

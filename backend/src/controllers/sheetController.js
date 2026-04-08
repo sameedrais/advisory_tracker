@@ -514,6 +514,39 @@ const sheetController = {
       const statusCode = error.message === 'Sheet not found' ? 404 : 500;
       res.status(statusCode).json({ error: error.message });
     }
+  },
+
+  // Manual push sheet to specific team (Admin only)
+  async pushSheetToTeam(req, res) {
+    try {
+      const { id } = req.params;
+      const { teamId } = req.body;
+      const distributedBy = req.user.id;
+
+      if (!teamId) {
+        return res.status(400).json({ error: 'Team ID is required' });
+      }
+
+      console.log(`🚀 Manual push sheet ${id} to team ${teamId} by admin ${req.user.username}`);
+
+      // Call distributeSheetToTeams with the single team ID
+      const assignments = await SheetService.distributeSheetToTeams(id, [teamId], distributedBy);
+      
+      if (assignments.length === 0) {
+        return res.status(409).json({ error: 'Sheet is already assigned to this team' });
+      }
+
+      res.status(201).json({ 
+        message: 'Sheet successfully pushed to team', 
+        assignment: assignments[0] 
+      });
+    } catch (error) {
+      console.error('❌ Error pushing sheet to team:', error);
+      let statusCode = 500;
+      if (error.message.includes('not found')) statusCode = 404;
+      else if (error.message.includes('already assigned')) statusCode = 409;
+      res.status(statusCode).json({ error: error.message });
+    }
   }
 };
 

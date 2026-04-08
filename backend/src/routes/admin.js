@@ -8,6 +8,7 @@ const TeamService = require('../services/TeamService');
 const CISAService = require('../services/CISAService');
 const { requirePermission } = require('../middlewares/rbac');
 const db = require('../config/db');
+const sheetController = require('../controllers/SheetController');
 
 // Middleware to ensure only admins can access these routes
 router.use(requireAuth);
@@ -181,6 +182,17 @@ router.get('/teams/operational', async (req, res) => {
   }
 });
 
+// Get all active teams (with IDs)
+router.get('/teams', async (req, res) => {
+  try {
+    const teams = await TeamService.getActiveTeams();
+    res.json(teams);
+  } catch (error) {
+    console.error('Error getting active teams:', error);
+    res.status(500).json({ error: 'Failed to get active teams' });
+  }
+});
+
 // Get team statistics for admin monitoring
 router.get('/teams/stats', async (req, res) => {
   try {
@@ -214,6 +226,9 @@ router.post('/sheets/:sheetId/distribute-to-teams', async (req, res) => {
     res.status(statusCode).json({ error: error.message });
   }
 });
+
+// Manual push sheet to specific team
+router.post('/sheets/:id/push', sheetController.pushSheetToTeam);
 
 // Assign sheet to specific users
 router.post('/sheets/:sheetId/assign-to-users', async (req, res) => {
@@ -411,9 +426,6 @@ router.post('/preview-cisa-advisories', async (req, res) => {
     });
   }
 });
-
-// Admin team sheet routes
-const sheetController = require('../controllers/sheetController');
 
 // Team sheet management routes
 router.get('/team-sheets', async (req, res) => {

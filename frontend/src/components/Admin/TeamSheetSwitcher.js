@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import sheetService from '../../services/sheetService';
+import PushToTeamModal from './PushToTeamModal';
 import './TeamSheetSwitcher.css';
 
 const TeamSubmissionsOverview = () => {
@@ -11,6 +12,8 @@ const TeamSubmissionsOverview = () => {
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [modalTeamData, setModalTeamData] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
+  const [showPushModal, setShowPushModal] = useState(false);
+  const [pushModalSheet, setPushModalSheet] = useState(null);
 
   useEffect(() => {
     fetchSheets();
@@ -71,6 +74,11 @@ const TeamSubmissionsOverview = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleOpenPushModal = (sheet) => {
+    setPushModalSheet(sheet);
+    setShowPushModal(true);
   };
 
   const formatDate = (dateString) => {
@@ -144,6 +152,14 @@ const TeamSubmissionsOverview = () => {
                     <span className={getStatusBadgeClass(sheet.status)}>
                       {sheet.status}
                     </span>
+                    <button
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleOpenPushModal(sheet)}
+                      title="Push this sheet to another team"
+                    >
+                      <i className="fas fa-paper-plane me-1"></i>
+                      Push to Team
+                    </button>
                     <button
                       className="btn btn-danger btn-sm"
                       onClick={() => handleDeleteSheet(sheet.id, sheet.title)}
@@ -344,6 +360,15 @@ const TeamSubmissionsOverview = () => {
       {/* Modal backdrop */}
       {showTeamModal && (
         <div className="modal-backdrop fade show"></div>
+      )}
+
+      {/* Push to Team Modal */}
+      {showPushModal && pushModalSheet && (
+        <PushToTeamModal 
+          sheet={pushModalSheet}
+          onClose={() => setShowPushModal(false)}
+          onPushSuccess={fetchSheets}
+        />
       )}
     </div>
   );
