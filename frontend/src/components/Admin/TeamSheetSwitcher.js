@@ -24,7 +24,7 @@ const TeamSubmissionsOverview = () => {
     const confirmed = window.confirm(
       `Are you sure you want to delete the sheet "${sheetTitle}"? This will also remove all team assignments and responses for this sheet. This action cannot be undone.`
     );
-    
+
     if (!confirmed) {
       return;
     }
@@ -33,7 +33,7 @@ const TeamSubmissionsOverview = () => {
 
     try {
       await sheetService.deleteSheet(sheetId);
-      
+
       toast.success(
         `Successfully deleted sheet "${sheetTitle}" and all associated data`,
         {
@@ -41,19 +41,19 @@ const TeamSubmissionsOverview = () => {
           autoClose: 5000,
         }
       );
-      
+
       // Reset selected sheet if it was deleted
       if (selectedSheet && selectedSheet.id === sheetId) {
         setSelectedSheet(null);
       }
-      
+
       // Reload sheets list
       fetchSheets();
-      
+
     } catch (error) {
       console.error('Error deleting sheet:', error);
       const errorMessage = error.response?.data?.message || 'Failed to delete sheet';
-      
+
       toast.error(errorMessage, {
         position: "top-right",
         autoClose: 5000,
@@ -185,7 +185,7 @@ const TeamSubmissionsOverview = () => {
 
       {/* Team Sheet Modal */}
       {showTeamModal && (
-        <div className="modal fade show" style={{display: 'block'}} tabIndex="-1">
+        <div className="modal fade show" style={{ display: 'block' }} tabIndex="-1">
           <div className="modal-dialog modal-xl">
             <div className="modal-content">
               <div className="modal-header">
@@ -218,8 +218,8 @@ const TeamSubmissionsOverview = () => {
                       </div>
                       <div className="col-md-6">
                         <h6>Team Assignment</h6>
-                        <p><strong>Status:</strong> 
-                          <span className={`badge ms-2 ${modalTeamData.assignment?.status === 'completed' ? 'bg-success' : 
+                        <p><strong>Status:</strong>
+                          <span className={`badge ms-2 ${modalTeamData.assignment?.status === 'completed' ? 'bg-success' :
                             modalTeamData.assignment?.status === 'in_progress' ? 'bg-warning' : 'bg-secondary'}`}>
                             {modalTeamData.assignment?.status || 'Unknown'}
                           </span>
@@ -260,7 +260,7 @@ const TeamSubmissionsOverview = () => {
                     {modalTeamData.responses && modalTeamData.responses.length > 0 ? (
                       <div>
                         <h6>Team Responses ({modalTeamData.responses.length})</h6>
-                        <div className="table-responsive" style={{maxHeight: '400px', overflowY: 'auto'}}>
+                        <div className="table-responsive" style={{ maxHeight: '400px', overflowY: 'auto' }}>
                           <table className="table table-sm table-hover">
                             <thead className="table-light sticky-top">
                               <tr>
@@ -281,9 +281,9 @@ const TeamSubmissionsOverview = () => {
                                     <strong>{response.original_product_name || response.product_name || 'N/A'}</strong>
                                   </td>
                                   <td>
-                                    <span className={`badge ${response.current_status === 'Completed' ? 'bg-success' : 
-                                      response.current_status === 'In Progress' ? 'bg-warning' : 
-                                      response.current_status === 'Blocked' ? 'bg-danger' : 'bg-secondary'}`}>
+                                    <span className={`badge ${response.current_status === 'Completed' ? 'bg-success' :
+                                      response.current_status === 'In Progress' ? 'bg-warning' :
+                                        response.current_status === 'Blocked' ? 'bg-danger' : 'bg-secondary'}`}>
                                       {response.current_status || 'Not Started'}
                                     </span>
                                   </td>
@@ -293,9 +293,9 @@ const TeamSubmissionsOverview = () => {
                                     </span>
                                   </td>
                                   <td>
-                                    <span className={`badge ${response.original_risk_level === 'Critical' ? 'bg-danger' : 
-                                      response.original_risk_level === 'High' ? 'bg-warning' : 
-                                      response.original_risk_level === 'Medium' ? 'bg-info' : 'bg-secondary'}`}>
+                                    <span className={`badge ${response.original_risk_level === 'Critical' ? 'bg-danger' :
+                                      response.original_risk_level === 'High' ? 'bg-warning' :
+                                        response.original_risk_level === 'Medium' ? 'bg-info' : 'bg-secondary'}`}>
                                       {response.original_risk_level || 'N/A'}
                                     </span>
                                   </td>
@@ -312,8 +312,8 @@ const TeamSubmissionsOverview = () => {
                                   <td>
                                     {response.comments ? (
                                       <span title={response.comments}>
-                                        {response.comments.length > 50 ? 
-                                          response.comments.substring(0, 50) + '...' : 
+                                        {response.comments.length > 50 ?
+                                          response.comments.substring(0, 50) + '...' :
                                           response.comments}
                                       </span>
                                     ) : (
@@ -356,7 +356,7 @@ const TeamSubmissionsOverview = () => {
           </div>
         </div>
       )}
-      
+
       {/* Modal backdrop */}
       {showTeamModal && (
         <div className="modal-backdrop fade show"></div>
@@ -364,7 +364,7 @@ const TeamSubmissionsOverview = () => {
 
       {/* Push to Team Modal */}
       {showPushModal && pushModalSheet && (
-        <PushToTeamModal 
+        <PushToTeamModal
           sheet={pushModalSheet}
           onClose={() => setShowPushModal(false)}
           onPushSuccess={fetchSheets}
@@ -388,9 +388,11 @@ const TeamSubmissionTable = ({ sheetId }) => {
     { id: 5, name: 'BQPS-II', key: 'bqps2' },
     { id: 6, name: 'BQPS-III', key: 'bqps3' },
     { id: 7, name: 'KPC', key: 'kpc' },
-    { id: 8, name: 'SCADA', key: 'scada'},
-    { id: 9, name: 'GSMP', key: 'gsmp'},
-    { id: 10, name: 'Telecom', key: 'telecom'}
+    { id: 8, name: 'SCADA', key: 'scada' },
+    { id: 9, name: 'GSMP', key: 'gsmp' },
+    { id: 10, name: 'Telecom', key: 'telecom' },
+    { id: 11, name: 'AMI', key: 'ami' },
+    { id: 12, name: 'Cybersecurity', key: 'cybersecurity' }
   ];
 
   useEffect(() => {
@@ -451,20 +453,20 @@ const TeamSubmissionTable = ({ sheetId }) => {
         sheetId,
         url: `/admin/team-sheets/${sheetId}/${teamKey}`
       });
-      
+
       // Validate inputs
       if (!sheetId || !teamKey) {
         console.error('❌ Missing required parameters:', { sheetId, teamKey });
         alert('Error: Missing sheet ID or team key');
         return;
       }
-      
+
       // Test if window.open is working
       const url = `/admin/team-sheets/${sheetId}/${teamKey}`;
       console.log('📋 About to open URL:', url);
-      
+
       const newWindow = window.open(url, '_blank');
-      
+
       if (newWindow) {
         console.log('✅ window.open succeeded');
       } else {
@@ -507,7 +509,7 @@ const TeamSubmissionTable = ({ sheetId }) => {
             const status = getSubmissionStatus(team.key);
             const responseCount = getResponseCount(team.key);
             const lastUpdated = getLastUpdated(team.key);
-            
+
             return (
               <tr key={team.id}>
                 <td>
@@ -537,7 +539,7 @@ const TeamSubmissionTable = ({ sheetId }) => {
                       shouldShowButton,
                       sheetId
                     });
-                    
+
                     return shouldShowButton ? (
                       <button
                         className="btn btn-outline-primary btn-sm"
@@ -561,7 +563,7 @@ const TeamSubmissionTable = ({ sheetId }) => {
       {/* Team Sheet Modal for TeamSubmissionTable */}
       {showTeamModal && (
         <>
-          <div className="modal fade show" style={{display: 'block'}} tabIndex="-1">
+          <div className="modal fade show" style={{ display: 'block' }} tabIndex="-1">
             <div className="modal-dialog modal-xl">
               <div className="modal-content">
                 <div className="modal-header">
@@ -594,8 +596,8 @@ const TeamSubmissionTable = ({ sheetId }) => {
                         </div>
                         <div className="col-md-6">
                           <h6>Team Assignment</h6>
-                          <p><strong>Status:</strong> 
-                            <span className={`badge ms-2 ${modalTeamData.assignment?.status === 'completed' ? 'bg-success' : 
+                          <p><strong>Status:</strong>
+                            <span className={`badge ms-2 ${modalTeamData.assignment?.status === 'completed' ? 'bg-success' :
                               modalTeamData.assignment?.status === 'in_progress' ? 'bg-warning' : 'bg-secondary'}`}>
                               {modalTeamData.assignment?.status || 'Unknown'}
                             </span>
@@ -636,7 +638,7 @@ const TeamSubmissionTable = ({ sheetId }) => {
                       {modalTeamData.responses && modalTeamData.responses.length > 0 ? (
                         <div>
                           <h6>Team Responses ({modalTeamData.responses.length})</h6>
-                          <div className="table-responsive" style={{maxHeight: '400px', overflowY: 'auto'}}>
+                          <div className="table-responsive" style={{ maxHeight: '400px', overflowY: 'auto' }}>
                             <table className="table table-sm table-hover">
                               <thead className="table-light sticky-top">
                                 <tr>
@@ -657,9 +659,9 @@ const TeamSubmissionTable = ({ sheetId }) => {
                                       <strong>{response.original_product_name || response.product_name || 'N/A'}</strong>
                                     </td>
                                     <td>
-                                      <span className={`badge ${response.current_status === 'Completed' ? 'bg-success' : 
-                                        response.current_status === 'In Progress' ? 'bg-warning' : 
-                                        response.current_status === 'Blocked' ? 'bg-danger' : 'bg-secondary'}`}>
+                                      <span className={`badge ${response.current_status === 'Completed' ? 'bg-success' :
+                                        response.current_status === 'In Progress' ? 'bg-warning' :
+                                          response.current_status === 'Blocked' ? 'bg-danger' : 'bg-secondary'}`}>
                                         {response.current_status || 'Not Started'}
                                       </span>
                                     </td>
@@ -669,9 +671,9 @@ const TeamSubmissionTable = ({ sheetId }) => {
                                       </span>
                                     </td>
                                     <td>
-                                      <span className={`badge ${response.original_risk_level   === 'Critical' ? 'bg-danger' : 
-                                        response.original_risk_level === 'High' ? 'bg-warning' : 
-                                        response.original_risk_level === 'Medium' ? 'bg-info' : 'bg-secondary'}`}>
+                                      <span className={`badge ${response.original_risk_level === 'Critical' ? 'bg-danger' :
+                                        response.original_risk_level === 'High' ? 'bg-warning' :
+                                          response.original_risk_level === 'Medium' ? 'bg-info' : 'bg-secondary'}`}>
                                         {response.original_risk_level || 'N/A'}
                                       </span>
                                     </td>
@@ -688,8 +690,8 @@ const TeamSubmissionTable = ({ sheetId }) => {
                                     <td>
                                       {response.comments ? (
                                         <span title={response.comments}>
-                                          {response.comments.length > 50 ? 
-                                            response.comments.substring(0, 50) + '...' : 
+                                          {response.comments.length > 50 ?
+                                            response.comments.substring(0, 50) + '...' :
                                             response.comments}
                                         </span>
                                       ) : (
@@ -731,7 +733,7 @@ const TeamSubmissionTable = ({ sheetId }) => {
               </div>
             </div>
           </div>
-          
+
           {/* Modal backdrop */}
           <div className="modal-backdrop fade show"></div>
         </>

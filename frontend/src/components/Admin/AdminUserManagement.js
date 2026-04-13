@@ -9,10 +9,10 @@ const AdminUserManagement = () => {
   const [error, setError] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [resetLoading, setResetLoading] = useState({});
-  
+
   // Define the operational teams
-  const operationalTeams = ['distribution', 'BQPS1', 'BQPS2', 'BQPS3', 'KPC', 'SCADA', 'GSMP', 'telecom'];
-  
+  const operationalTeams = ['distribution', 'BQPS1', 'BQPS2', 'BQPS3', 'KPC', 'SCADA', 'GSMP', 'telecom', 'AMI', 'Cybersecurity'];
+
   const [newUser, setNewUser] = useState({
     username: '',
     email: '',
@@ -97,8 +97,8 @@ const AdminUserManagement = () => {
 
   const handleToggleStatus = async (userId, currentStatus) => {
     try {
-      await apiClient.patch(`/admin/users/${userId}/status`, { 
-        isActive: !currentStatus 
+      await apiClient.patch(`/admin/users/${userId}/status`, {
+        isActive: !currentStatus
       });
       fetchUsers();
     } catch (error) {
@@ -132,7 +132,7 @@ const AdminUserManagement = () => {
           <div className="d-flex justify-content-between align-items-center mb-4">
             <h2>User Management</h2>
             <div className="d-flex gap-2">
-              <button 
+              <button
                 className="btn btn-outline-secondary"
                 onClick={fetchUsers}
                 disabled={loading}
@@ -140,7 +140,7 @@ const AdminUserManagement = () => {
                 <i className="fas fa-sync-alt me-1"></i>
                 Refresh Data
               </button>
-              <button 
+              <button
                 className="btn btn-primary"
                 onClick={() => setShowCreateForm(!showCreateForm)}
               >
@@ -267,8 +267,8 @@ const AdminUserManagement = () => {
                     <button type="submit" className="btn btn-success">
                       Create User
                     </button>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       className="btn btn-secondary"
                       onClick={() => setShowCreateForm(false)}
                     >
@@ -311,10 +311,9 @@ const AdminUserManagement = () => {
                           <td>{user.email}</td>
                           <td>{user.first_name} {user.last_name}</td>
                           <td>
-                            <span className={`badge ${
-                              user.role === 'admin' ? 'bg-danger' : 
-                              user.role === 'manager' ? 'bg-warning' : 'bg-primary'
-                            }`}>
+                            <span className={`badge ${user.role === 'admin' ? 'bg-danger' :
+                                user.role === 'manager' ? 'bg-warning' : 'bg-primary'
+                              }`}>
                               {user.role}
                             </span>
                           </td>
