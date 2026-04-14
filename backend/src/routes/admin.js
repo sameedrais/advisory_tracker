@@ -8,7 +8,7 @@ const TeamService = require('../services/TeamService');
 const CISAService = require('../services/CISAService');
 const { requirePermission } = require('../middlewares/rbac');
 const db = require('../config/db');
-const sheetController = require('../controllers/SheetController');
+const sheetController = require('../controllers/sheetController');
 
 // Middleware to ensure only admins can access these routes
 router.use(requireAuth);
