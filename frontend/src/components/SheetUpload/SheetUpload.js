@@ -431,7 +431,7 @@ const SheetUpload = () => {
 
                   <div className="alert alert-info mb-4">
                     <i className="fas fa-info-circle me-2"></i>
-                    <strong>Auto-Distribution:</strong> Uploaded sheets will be automatically distributed to all operational teams (Generation, Distribution, Transmission) for completion.
+                    <strong>Auto-Distribution:</strong> Uploaded sheets will be automatically distributed to all operational teams for completion.
                   </div>
 
                   <div className="d-grid">

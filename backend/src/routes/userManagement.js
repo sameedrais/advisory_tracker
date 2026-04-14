@@ -17,24 +17,8 @@ router.get('/', requireAuth, requireRole(['admin', 'manager']), async (req, res)
 // Create new user (admin/manager only)
 router.post('/', requireAuth, requirePermission('create_users'), async (req, res) => {
   try {
-    // Map frontend role names to backend role names
-    const roleMapping = {
-      'user': 'team_member',
-      'manager': 'team_lead',
-      'admin': 'admin'
-    };
-    
-    // Map frontend team names to backend team names
-    const teamMapping = {
-      'generation': 'Generation',
-      'distribution': 'Distribution', 
-      'transmission': 'Transmission'
-    };
-    
     const userData = {
-      ...req.body,
-      role: roleMapping[req.body.role] || 'team_member',
-      team: req.body.team ? (teamMapping[req.body.team.toLowerCase()] || req.body.team) : undefined
+      ...req.body
     };
     
     const newUser = await UserManagementService.createUser(userData, req.user.id);
@@ -115,19 +99,7 @@ router.get('/roles', requireAuth, requireRole(['admin', 'manager']), async (req,
   try {
     const backendRoles = await UserManagementService.getRoles();
     
-    // Map backend role names to frontend role names
-    const roleMapping = {
-      'team_member': 'user',
-      'team_lead': 'manager', 
-      'admin': 'admin'
-    };
-    
-    const frontendRoles = backendRoles.map(role => ({
-      ...role,
-      name: roleMapping[role.name] || role.name
-    }));
-    
-    res.json(frontendRoles);
+    res.json(backendRoles);
   } catch (error) {
     console.error('Error fetching roles:', error);
     res.status(500).json({ error: 'Failed to fetch roles' });
@@ -150,17 +122,7 @@ router.get('/teams', requireAuth, requireRole(['admin', 'manager']), async (req,
   try {
     const backendTeams = await UserManagementService.getTeams();
     
-    // Map backend team names to frontend team names
-    const teamMapping = {
-      'Generation': 'generation',
-      'Distribution': 'distribution', 
-      'Transmission': 'transmission'
-    };
-    
-    const frontendTeams = backendTeams.map(team => ({
-      ...team,
-      name: teamMapping[team.name] || team.name.toLowerCase()
-    }));
+    const frontendTeams = backendTeams;
     
     res.json(frontendTeams);
   } catch (error) {

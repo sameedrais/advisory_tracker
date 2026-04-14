@@ -27,20 +27,17 @@ class UserManagementService {
 
       // If team name is provided instead of team_id, look it up
       if (team && !team_id) {
-        // Map frontend team names to backend team names
-        const teamMapping = {
-          'generation': 'Generation',
-          'distribution': 'Distribution', 
-          'transmission': 'Transmission'
-        };
+        let teamRecord = await db('teams').where('name', team).first();
         
-        const mappedTeamName = teamMapping[team.toLowerCase()] || team;
-        
-        const teamRecord = await db('teams').where('name', mappedTeamName).first();
         if (!teamRecord) {
-          // Default to 'Generation' team if specified team not found
-          console.warn(`Team '${team}' not found, defaulting to 'Generation' team`);
-          const defaultTeam = await db('teams').where('name', 'Generation').first();
+          // Try case-insensitive lookup
+          teamRecord = await db('teams').whereRaw('LOWER(name) = ?', [team.toLowerCase()]).first();
+        }
+
+        if (!teamRecord) {
+          // Default to the first active team if specified team not found
+          console.warn(`Team '${team}' not found, seeking default...`);
+          const defaultTeam = await db('teams').where('is_active', true).first();
           if (defaultTeam) {
             finalTeamId = defaultTeam.id;
           }
@@ -114,32 +111,14 @@ class UserManagementService {
         .leftJoin('teams', 'users.team_id', 'teams.id')
         .orderBy('users.created_at', 'desc');
         
-      // Map backend role names to frontend role names
-      const roleMapping = {
-        'team_member': 'user',
-        'team_lead': 'manager', 
-        'admin': 'admin'
-      };
-      
-      // Map backend team names to frontend team names
-      const teamMapping = {
-        'Generation': 'generation',
-        'Distribution': 'distribution', 
-        'Transmission': 'transmission'
-      };
-        
-      // Get permissions for each user and map role names
+      // Get permissions for each user
       for (let user of users) {
         const permissions = await db('user_permissions')
           .select('permission')
           .where('user_id', user.id);
         user.permissions = permissions.map(p => p.permission);
         
-        // Map role name to frontend compatible name
-        user.role = roleMapping[user.role] || user.role;
-        
-        // Map team name to frontend compatible name
-        user.team = teamMapping[user.team] || user.team;
+        // No more hardcoded mappings here - return database names directly
       }
       
       return users;

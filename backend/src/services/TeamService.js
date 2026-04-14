@@ -19,10 +19,11 @@ class TeamService {
   }
 
   /**
-   * Get the three operational teams (static list)
+   * Get all active teams from database
    */
-  static getOperationalTeams() {
-    return ['generation', 'distribution', 'transmission'];
+  static async getOperationalTeams() {
+    const teams = await Team.findActiveTeams();
+    return teams.map(t => t.name.toLowerCase());
   }
 
   /**
@@ -75,10 +76,8 @@ class TeamService {
         .whereNotNull('assigned_team')
         .groupBy('assigned_team');
 
-      // Get team definitions
-      const teams = await db('teams')
-        .whereIn('name', ['generation', 'distribution', 'transmission'])
-        .select('*');
+      // Get all active team definitions
+      const teams = await Team.findActiveTeams();
 
       // Combine statistics
       const teamStats = teams.map(team => {

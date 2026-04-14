@@ -12,6 +12,8 @@ const SheetAssignment = () => {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
 
+  const [allTeams, setAllTeams] = useState([]);
+
   useEffect(() => {
     loadData();
   }, []);
@@ -19,12 +21,14 @@ const SheetAssignment = () => {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [sheetsData, usersData] = await Promise.all([
+      const [sheetsData, usersData, teamsData] = await Promise.all([
         sheetService.getAllSheets(),
-        userService.getAllUsers()
+        userService.getAllUsers(),
+        sheetService.getActiveTeams()
       ]);
       setSheets(sheetsData);
       setUsers(usersData);
+      setAllTeams(teamsData.data || []);
     } catch (error) {
       console.error('Failed to load data:', error);
       showMessage('Failed to load data', 'error');
@@ -131,7 +135,7 @@ const SheetAssignment = () => {
     return acc;
   }, {});
 
-  // Get unique teams from users
+  // Get unique teams from users (for user grouping)
   const availableTeams = [...new Set(users.filter(u => u.team?.name).map(u => u.team.name))];
 
   return (
@@ -195,9 +199,9 @@ const SheetAssignment = () => {
               <div className="mb-3">
                 <button 
                   className="btn btn-outline-primary btn-sm me-2"
-                  onClick={() => setSelectedTeams(['Distribution', 'Transmission', 'General'])}
+                  onClick={() => setSelectedTeams(allTeams.map(t => t.name))}
                 >
-                  Select Operational Teams
+                  Select All Active Teams
                 </button>
                 <button 
                   className="btn btn-outline-secondary btn-sm"
@@ -208,18 +212,18 @@ const SheetAssignment = () => {
               </div>
               
               <div className="row">
-                {availableTeams.map(teamName => (
-                  <div key={teamName} className="col-6 mb-2">
+                {allTeams.map(team => (
+                  <div key={team.id} className="col-6 mb-2">
                     <div className="form-check">
                       <input
                         className="form-check-input"
                         type="checkbox"
-                        id={`team-${teamName}`}
-                        checked={selectedTeams.includes(teamName)}
-                        onChange={() => handleTeamSelection(teamName)}
+                        id={`team-${team.id}`}
+                        checked={selectedTeams.includes(team.name)}
+                        onChange={() => handleTeamSelection(team.name)}
                       />
-                      <label className="form-check-label" htmlFor={`team-${teamName}`}>
-                        {teamName}
+                      <label className="form-check-label" htmlFor={`team-${team.id}`}>
+                        {team.name}
                       </label>
                     </div>
                   </div>

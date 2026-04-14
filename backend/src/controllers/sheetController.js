@@ -495,17 +495,22 @@ const sheetController = {
     try {
       const { id, teamKey } = req.params;
       
-      // Map team key to team ID (using correct team IDs from database)
-      const teamMap = {
-        'generation': 44,
-        'distribution': 41,
-        'transmission': 42,
-        'general': 43
-      };
+      // Look up team by name instead of using a hardcoded map
+      const Team = require('../models/Team');
+      const team = await Team.findByName(teamKey.charAt(0).toUpperCase() + teamKey.slice(1).toLowerCase());
       
-      const teamId = teamMap[teamKey.toLowerCase()];
-      if (!teamId) {
-        return res.status(400).json({ error: 'Invalid team key' });
+      if (!team) {
+        // Try exact match if capitalization fails
+        const teams = await Team.findAll();
+        const fallbackTeam = teams.find(t => t.name.toLowerCase() === teamKey.toLowerCase());
+        
+        if (!fallbackTeam) {
+          return res.status(400).json({ error: `Team "${teamKey}" not found` });
+        }
+        
+        var teamId = fallbackTeam.id;
+      } else {
+        var teamId = team.id;
       }
       
       const teamData = await SheetService.getTeamSheetData(id, teamId);

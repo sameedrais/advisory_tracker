@@ -16,13 +16,13 @@ const TeamManagement = () => {
   const [selectedUser, setSelectedUser] = useState('');
   const [newTeam, setNewTeam] = useState('');
 
-  const operationalTeams = ['generation', 'distribution', 'transmission'];
-
   useEffect(() => {
     fetchTeamData();
     fetchUsers();
     fetchSheets();
   }, []);
+
+  const [activeTeams, setActiveTeams] = useState([]);
 
   const fetchTeamData = async () => {
     try {
@@ -30,8 +30,11 @@ const TeamManagement = () => {
       
       // Fetch team statistics
       const statsResponse = await apiClient.get('/admin/teams/stats');
-      // Ensure teamStats is always an array
-      setTeamStats(Array.isArray(statsResponse.data) ? statsResponse.data : []);
+      const stats = Array.isArray(statsResponse.data) ? statsResponse.data : [];
+      setTeamStats(stats);
+      
+      // Set operational teams dynamically from stats
+      setActiveTeams(stats.map(t => t.name));
 
       // Fetch team entries for monitoring
       const entriesResponse = await apiClient.get('/admin/teams/monitoring');
@@ -166,9 +169,9 @@ const TeamManagement = () => {
               className="form-select"
             >
               <option value="">Select Team</option>
-              {operationalTeams.map(team => (
-                <option key={team} value={team}>
-                  {team.charAt(0).toUpperCase() + team.slice(1)}
+              {activeTeams.map(team => (
+                <option key={team} value={team.toLowerCase()}>
+                  {team.charAt(0).toUpperCase() + team.slice(1)} Team
                 </option>
               ))}
             </select>
@@ -318,7 +321,7 @@ const TeamManagement = () => {
       <div className="team-users-section">
         <h3>Team Members</h3>
         <div className="teams-grid">
-          {operationalTeams.map(teamName => {
+          {activeTeams.map(teamName => {
             const teamUsers = Array.isArray(users) ? users.filter(user => user.team === teamName) : [];
             return (
               <div key={teamName} className="team-users-card">

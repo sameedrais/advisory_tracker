@@ -52,12 +52,11 @@ export const STATUS_OPTIONS = {
 
 export const YES_NO_OPTIONS = ['Yes', 'No'];
 
-// User Roles
+// User Roles (matching database)
 export const USER_ROLES = {
   ADMIN: 'admin',
-  DISTRIBUTION: 'distribution',
-  TRANSMISSION: 'transmission', 
-  GENERAL: 'general'
+  TEAM_LEAD: 'team_lead',
+  TEAM_MEMBER: 'team_member'
 };
 
 // Months
@@ -135,28 +134,28 @@ export const MENU_ITEMS = [
     label: 'Dashboard',
     icon: 'fas fa-tachometer-alt',
     path: '/dashboard',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.DISTRIBUTION, USER_ROLES.TRANSMISSION, USER_ROLES.GENERAL]
+    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_LEAD, USER_ROLES.TEAM_MEMBER]
   },
   {
     key: 'upload',
     label: 'Upload Sheet',
     icon: 'fas fa-upload',
     path: '/upload',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.DISTRIBUTION, USER_ROLES.TRANSMISSION, USER_ROLES.GENERAL]
+    roles: [USER_ROLES.ADMIN]
   },
   {
     key: 'entries',
     label: 'All Entries',
     icon: 'fas fa-list',
     path: '/entries',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.DISTRIBUTION, USER_ROLES.TRANSMISSION, USER_ROLES.GENERAL]
+    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_LEAD, USER_ROLES.TEAM_MEMBER]
   },
   {
     key: 'filters',
     label: 'Advanced Filters',
     icon: 'fas fa-filter',
     path: '/filters',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.DISTRIBUTION, USER_ROLES.TRANSMISSION, USER_ROLES.GENERAL]
+    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_LEAD, USER_ROLES.TEAM_MEMBER]
   }
 ];
 

@@ -283,8 +283,14 @@ class SheetEntryService {
    * @param {Array} teams - Teams to distribute to
    * @returns {Object} Distribution results
    */
-  static async distributeSheetToTeams(sheetId, distributedBy, teams = ['generation', 'distribution', 'transmission']) {
+  static async distributeSheetToTeams(sheetId, distributedBy, teams = null) {
     try {
+      // If no teams provided, fetch all active teams from database
+      if (!teams || teams.length === 0) {
+        const Team = require('../models/Team');
+        const activeTeams = await Team.findActiveTeams();
+        teams = activeTeams.map(t => t.name.toLowerCase());
+      }
       console.log(`Distributing sheet ${sheetId} to teams:`, teams);
       
       // Get existing entries for this sheet
@@ -355,8 +361,14 @@ class SheetEntryService {
    * Distribute new sheet data to multiple teams
    * Creates entries from processed data for each team
    */
-  static async distributeNewSheetToTeams(sheetId, processedData, teams = ['generation', 'distribution', 'transmission']) {
+  static async distributeNewSheetToTeams(sheetId, processedData, teams = null) {
     try {
+      // If no teams provided, fetch all active teams from database
+      if (!teams || teams.length === 0) {
+        const Team = require('../models/Team');
+        const activeTeams = await Team.findActiveTeams();
+        teams = activeTeams.map(t => t.name.toLowerCase());
+      }
       console.log(`Distributing new sheet ${sheetId} to teams:`, teams);
       
       const distributionResults = [];

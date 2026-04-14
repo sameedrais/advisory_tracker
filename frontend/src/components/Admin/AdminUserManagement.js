@@ -10,8 +10,9 @@ const AdminUserManagement = () => {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [resetLoading, setResetLoading] = useState({});
 
-  // Define the operational teams
-  const operationalTeams = ['distribution', 'BQPS1', 'BQPS2', 'BQPS3', 'KPC', 'SCADA', 'GSMP', 'telecom', 'AMI', 'Cybersecurity'];
+  const [operationalTeams, setOperationalTeams] = useState([]);
+  const [availableRoles, setAvailableRoles] = useState([]);
+  const [teamsLoading, setTeamsLoading] = useState(false);
 
   const [newUser, setNewUser] = useState({
     username: '',
@@ -19,13 +20,31 @@ const AdminUserManagement = () => {
     password: '',
     first_name: '',
     last_name: '',
-    role: 'user',
+    role: 'team_member',
     team: ''
   });
 
   useEffect(() => {
     fetchUsers();
+    fetchTeams();
   }, []);
+
+  const fetchTeams = async () => {
+    try {
+      setTeamsLoading(true);
+      const [teamsRes, rolesRes] = await Promise.all([
+        apiClient.get('/teams/active'),
+        apiClient.get('/admin/users/roles')
+      ]);
+      setOperationalTeams(teamsRes.data);
+      setAvailableRoles(rolesRes.data);
+    } catch (error) {
+      console.error('Error fetching teams/roles:', error);
+      toast.error('Failed to fetch teams or roles list');
+    } finally {
+      setTeamsLoading(false);
+    }
+  };
 
   const fetchUsers = async () => {
     try {
@@ -51,7 +70,7 @@ const AdminUserManagement = () => {
         password: '',
         first_name: '',
         last_name: '',
-        role: 'user',
+        role: 'team_member',
         team: ''
       });
       setShowCreateForm(false);
@@ -232,9 +251,12 @@ const AdminUserManagement = () => {
                         value={newUser.role}
                         onChange={handleInputChange}
                       >
-                        <option value="user">User</option>
-                        <option value="manager">Manager</option>
-                        <option value="admin">Admin</option>
+                        <option value="">Select Role</option>
+                        {availableRoles.map(role => (
+                          <option key={role.id} value={role.name}>
+                            {role.name.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
+                          </option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -252,8 +274,8 @@ const AdminUserManagement = () => {
                       >
                         <option value="">Select Team Assignment</option>
                         {operationalTeams.map(team => (
-                          <option key={team} value={team}>
-                            {team.charAt(0).toUpperCase() + team.slice(1)} Team
+                          <option key={team.id} value={team.name.toLowerCase()}>
+                            {team.name} Team
                           </option>
                         ))}
                       </select>

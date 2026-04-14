@@ -388,22 +388,21 @@ const TeamSubmissionTable = ({ sheetId, refreshTrigger }) => {
   const [modalTeamData, setModalTeamData] = useState(null);
   const [modalLoading, setModalLoading] = useState(false);
 
-  const teams = [
-    { id: 2, name: 'Distribution', key: 'distribution' },
-    { id: 4, name: 'BQPS-I', key: 'bqps1' },
-    { id: 5, name: 'BQPS-II', key: 'bqps2' },
-    { id: 6, name: 'BQPS-III', key: 'bqps3' },
-    { id: 7, name: 'KPC', key: 'kpc' },
-    { id: 8, name: 'SCADA', key: 'scada' },
-    { id: 9, name: 'GSMP', key: 'gsmp' },
-    { id: 10, name: 'Telecom', key: 'telecom' },
-    { id: 11, name: 'AMI', key: 'ami' },
-    { id: 12, name: 'Cybersecurity', key: 'cybersecurity' }
-  ];
+  const [allTeams, setAllTeams] = useState([]);
 
   useEffect(() => {
     fetchTeamData();
+    fetchActiveTeams();
   }, [sheetId, refreshTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fetchActiveTeams = async () => {
+    try {
+      const response = await sheetService.getActiveTeams();
+      setAllTeams(response.data);
+    } catch (error) {
+      console.error('Error fetching active teams:', error);
+    }
+  };
 
   const fetchTeamData = async () => {
     try {
@@ -511,10 +510,11 @@ const TeamSubmissionTable = ({ sheetId, refreshTrigger }) => {
           </tr>
         </thead>
         <tbody>
-          {teams.map((team) => {
-            const status = getSubmissionStatus(team.key);
-            const responseCount = getResponseCount(team.key);
-            const lastUpdated = getLastUpdated(team.key);
+          {allTeams.map((team) => {
+            const teamKey = team.name.toLowerCase();
+            const status = getSubmissionStatus(teamKey);
+            const responseCount = getResponseCount(teamKey);
+            const lastUpdated = getLastUpdated(teamKey);
 
             return (
               <tr key={team.id}>
@@ -540,16 +540,10 @@ const TeamSubmissionTable = ({ sheetId, refreshTrigger }) => {
                 <td>
                   {(() => {
                     const shouldShowButton = status !== 'not_assigned';
-                    console.log('🎯 Button logic for team:', team.name, {
-                      status,
-                      shouldShowButton,
-                      sheetId
-                    });
-
                     return shouldShowButton ? (
                       <button
                         className="btn btn-outline-primary btn-sm"
-                        onClick={() => handleViewTeamSheet(team.key)}
+                        onClick={() => handleViewTeamSheet(teamKey)}
                         title={`View ${team.name} team submission`}
                       >
                         <i className="fas fa-eye me-1"></i>
