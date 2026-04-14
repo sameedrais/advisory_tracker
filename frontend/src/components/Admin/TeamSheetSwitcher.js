@@ -14,6 +14,7 @@ const TeamSubmissionsOverview = () => {
   const [modalLoading, setModalLoading] = useState(false);
   const [showPushModal, setShowPushModal] = useState(false);
   const [pushModalSheet, setPushModalSheet] = useState(null);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   useEffect(() => {
     fetchSheets();
@@ -68,6 +69,8 @@ const TeamSubmissionsOverview = () => {
       setLoading(true);
       const data = await sheetService.getAllSheetsWithTeamStatus();
       setSheets(data);
+      // Increment refresh trigger to update all child tables
+      setRefreshTrigger(prev => prev + 1);
     } catch (error) {
       console.error('Error fetching sheets:', error);
       toast.error('Failed to fetch sheets');
@@ -175,7 +178,10 @@ const TeamSubmissionsOverview = () => {
                   </div>
                 </div>
                 <div className="card-body">
-                  <TeamSubmissionTable sheetId={sheet.id} />
+                  <TeamSubmissionTable 
+                    sheetId={sheet.id} 
+                    refreshTrigger={refreshTrigger}
+                  />
                 </div>
               </div>
             </div>
@@ -375,7 +381,7 @@ const TeamSubmissionsOverview = () => {
 };
 
 // Component to show team submission status for a specific sheet
-const TeamSubmissionTable = ({ sheetId }) => {
+const TeamSubmissionTable = ({ sheetId, refreshTrigger }) => {
   const [teamData, setTeamData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [showTeamModal, setShowTeamModal] = useState(false);
@@ -397,7 +403,7 @@ const TeamSubmissionTable = ({ sheetId }) => {
 
   useEffect(() => {
     fetchTeamData();
-  }, [sheetId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sheetId, refreshTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchTeamData = async () => {
     try {
