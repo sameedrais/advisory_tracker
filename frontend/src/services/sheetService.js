@@ -336,6 +336,16 @@ const sheetService = {
       console.error('❌ pushSheetToTeam error:', error);
       throw error.response?.data || { message: 'Failed to push sheet to team' };
     }
+  },
+
+  // Get active teams
+  getActiveTeams: async () => {
+    try {
+      const response = await apiClient.get('/teams/active');
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || { message: 'Failed to fetch active teams' };
+    }
   }
 };
 

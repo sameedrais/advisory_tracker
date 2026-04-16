@@ -178,8 +178,8 @@ const TeamSubmissionsOverview = () => {
                   </div>
                 </div>
                 <div className="card-body">
-                  <TeamSubmissionTable 
-                    sheetId={sheet.id} 
+                  <TeamSubmissionTable
+                    sheetId={sheet.id}
                     refreshTrigger={refreshTrigger}
                   />
                 </div>
@@ -398,7 +398,8 @@ const TeamSubmissionTable = ({ sheetId, refreshTrigger }) => {
   const fetchActiveTeams = async () => {
     try {
       const response = await sheetService.getActiveTeams();
-      setAllTeams(response.data);
+      console.log("Fetched active teams:", response);
+      setAllTeams(Array.isArray(response) ? response : []);
     } catch (error) {
       console.error('Error fetching active teams:', error);
     }

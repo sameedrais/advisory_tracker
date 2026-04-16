@@ -28,7 +28,7 @@ const SheetAssignment = () => {
       ]);
       setSheets(sheetsData);
       setUsers(usersData);
-      setAllTeams(teamsData.data || []);
+      setAllTeams(Array.isArray(teamsData) ? teamsData : []);
     } catch (error) {
       console.error('Failed to load data:', error);
       showMessage('Failed to load data', 'error');
