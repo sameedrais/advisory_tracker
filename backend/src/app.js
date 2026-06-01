@@ -23,6 +23,7 @@ const reportsRoutes = require('./routes/reports');
 const teamResponseRoutes = require('./routes/team-responses');
 const dashboardRoutes = require('./routes/dashboard');
 const { router: sseRoutes } = require('./routes/sse');
+const customAdvisoryRoutes = require('./routes/customAdvisories');
 
 const app = express();
 
@@ -52,6 +53,7 @@ app.use('/api/generation', generationRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/sse', sseRoutes);
+app.use('/api/custom-advisories', customAdvisoryRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {

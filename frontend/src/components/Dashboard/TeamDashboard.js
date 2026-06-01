@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
 import UserNotificationPanel from './UserNotificationPanel';
+import DashboardBulletin from './DashboardBulletin';
 
 const TeamDashboard = ({ user }) => {
   const [teamSheets, setTeamSheets] = useState([]);
@@ -265,11 +266,11 @@ const TeamDashboard = ({ user }) => {
         </div>
       </div>
 
-      {/* Quick Actions Section */}
+      {/* Quick Actions and Bulletins Section */}
       <div className="container-fluid px-4 pb-4">
-        <div className="row">
-          <div className="col-12">
-            <div className="card border-0 shadow-lg" style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)' }}>
+        <div className="row g-4">
+          <div className="col-xl-8">
+            <div className="card border-0 shadow-lg h-100" style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)' }}>
               <div className="card-header bg-transparent border-0 p-4">
                 <h4 className="mb-0 fw-bold text-dark">
                   <i className="fas fa-bolt text-success me-2"></i>
@@ -306,6 +307,10 @@ const TeamDashboard = ({ user }) => {
                 </div>
               </div>
             </div>
+          </div>
+          
+          <div className="col-xl-4">
+            <DashboardBulletin />
           </div>
         </div>
       </div>

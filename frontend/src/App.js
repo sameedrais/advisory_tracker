@@ -17,10 +17,13 @@ import AdminUserManagement from './components/Admin/AdminUserManagement';
 import TeamSheetSwitcher from './components/Admin/TeamSheetSwitcher';
 import AdminTeamSheetView from './components/Admin/AdminTeamSheetView';
 import AllEntriesView from './components/Admin/AllEntriesView';
+import CustomAdvisoryUpload from './components/Admin/CustomAdvisoryUpload';
 
 import NotificationPanel from './components/Admin/NotificationPanel';
 import TeamSheets from './components/TeamSheets/TeamSheets';
 import TeamSheetEditor from './components/TeamSheets/TeamSheetEditor';
+import NewsBoard from './components/Advisories/NewsBoard';
+import AdvisoryDetails from './components/Advisories/AdvisoryDetails';
 
 import authService from './services/authService';
 
@@ -116,6 +119,12 @@ function App() {
                       My Sheets
                     </Link>
                   )}
+                  {user && (
+                    <Link className="nav-link text-white" to="/news-board">
+                      <i className="fas fa-newspaper me-1"></i>
+                      News Board
+                    </Link>
+                  )}
                   {user && user.role === 'admin' && (
                     <Link className="nav-link text-white" to="/admin/users">
                       <i className="fas fa-users-cog me-1"></i>
@@ -132,6 +141,12 @@ function App() {
                     <Link className="nav-link text-white" to="/admin/all-entries">
                       <i className="fas fa-list-alt me-1"></i>
                       All Entries
+                    </Link>
+                  )}
+                  {user && user.role === 'admin' && (
+                    <Link className="nav-link text-white" to="/admin/custom-advisories">
+                      <i className="fas fa-bullhorn me-1"></i>
+                      Custom Advisories
                     </Link>
                   )}
                 </div>
@@ -227,6 +242,10 @@ function App() {
                   {/* Filters accessible to all */}
                   <Route path="/filters" element={<Filters />} />
                   
+                  {/* Advisories accessible to all */}
+                  <Route path="/news-board" element={<NewsBoard />} />
+                  <Route path="/news-board/:id" element={<AdvisoryDetails />} />
+                  
                   {/* Admin management routes */}
                   {user && user.role === 'admin' && (
                     <Route path="/admin/users" element={<AdminUserManagement />} />
@@ -239,6 +258,9 @@ function App() {
                   )}
                   {user && user.role === 'admin' && (
                     <Route path="/admin/all-entries" element={<AllEntriesView />} />
+                  )}
+                  {user && user.role === 'admin' && (
+                    <Route path="/admin/custom-advisories" element={<CustomAdvisoryUpload />} />
                   )}
 
                   

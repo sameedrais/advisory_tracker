@@ -1,0 +1,45 @@
+.advisory-details-container {
+  min-height: calc(100vh - 150px);
+}
+
+.details-card {
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  overflow: hidden;
+}
+
+[data-theme='dark'] .details-card {
+  background: var(--surface);
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important;
+}
+
+.affected-products-box {
+  background-color: rgba(var(--warning-rgb), 0.1);
+  border-left: 4px solid var(--warning);
+}
+
+[data-theme='dark'] .affected-products-box {
+  background-color: rgba(var(--warning-rgb), 0.05);
+}
+
+.exec-summary-content {
+  color: var(--text) !important;
+}
+
+.back-btn {
+  transition: transform 0.2s ease;
+}
+.back-btn:hover {
+  transform: translateX(-5px);
+  color: var(--primary) !important;
+}
+
+.action-btn {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.action-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(var(--primary-rgb), 0.3) !important;
+}
