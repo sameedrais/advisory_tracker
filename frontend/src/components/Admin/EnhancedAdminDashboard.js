@@ -29,7 +29,8 @@ const EnhancedAdminDashboard = ({ user }) => {
     totalProducts: 0,
     completedSheets: 0,
     pendingSheets: 0,
-    inProgressSheets: 0
+    inProgressSheets: 0,
+    totalAssignments: 0
   });
   const [dashboardData, setDashboardData] = useState({
     vendors: { total: 0, top: [] },
@@ -52,6 +53,16 @@ const EnhancedAdminDashboard = ({ user }) => {
 
   useEffect(() => {
     loadDashboardData();
+
+    // Keep charts/counters in sync as teams update patching status elsewhere.
+    const refreshInterval = setInterval(() => loadDashboardData({ silent: true }), 30000);
+    const onFocus = () => loadDashboardData({ silent: true });
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(refreshInterval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   const fetchDashboardStats = async () => {
@@ -66,10 +77,10 @@ const EnhancedAdminDashboard = ({ user }) => {
     return null;
   };
 
-  const loadDashboardData = async () => {
+  const loadDashboardData = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
-      
+      if (!silent) setLoading(true);
+
       // Load dashboard statistics from new API
       const dashboardStats = await fetchDashboardStats();
 
@@ -89,11 +100,15 @@ const EnhancedAdminDashboard = ({ user }) => {
       setRiskOverview(riskOverviewRes.data || []);
       setAdvisoriesByTeam(advisoriesByTeamRes.data || []);
 
-      const sheetStatusCounts = sheets.reduce((acc, sheet) => {
-        const status = sheet.status?.toLowerCase();
-        if (status === 'completed') acc.completed++;
-        else if (status === 'in_progress') acc.inProgress++;
-        else acc.pending++;
+      // team_sheets.status is what actually moves (assigned -> in_progress ->
+      // completed) as a team works through its patching; sheets.status is set
+      // once at upload/distribute time and never transitions, so it can't be
+      // used to show live per-team progress.
+      const teamSheetProgressCounts = (dashboardStats?.teamSheetProgress || []).reduce((acc, row) => {
+        const status = row.status?.toLowerCase();
+        if (status === 'completed') acc.completed += row.count;
+        else if (status === 'in_progress') acc.inProgress += row.count;
+        else acc.pending += row.count; // 'assigned' or anything unrecognized
         return acc;
       }, { completed: 0, inProgress: 0, pending: 0 });
 
@@ -104,9 +119,10 @@ const EnhancedAdminDashboard = ({ user }) => {
         totalTeams: [...new Set(users.filter(u => u.team_name).map(u => u.team_name))].length,
         totalVendors: dashboardStats?.summary?.totalVendors || 0,
         totalProducts: dashboardStats?.summary?.totalProducts || 0,
-        completedSheets: sheetStatusCounts.completed,
-        pendingSheets: sheetStatusCounts.pending,
-        inProgressSheets: sheetStatusCounts.inProgress
+        completedSheets: teamSheetProgressCounts.completed,
+        pendingSheets: teamSheetProgressCounts.pending,
+        inProgressSheets: teamSheetProgressCounts.inProgress,
+        totalAssignments: teamSheetProgressCounts.completed + teamSheetProgressCounts.inProgress + teamSheetProgressCounts.pending
       };
 
       console.log('📊 Setting stats:', updatedStats);
@@ -336,7 +352,7 @@ const EnhancedAdminDashboard = ({ user }) => {
           <div className="progress-stats">
             <div className="progress-item">
               <div className="progress-circle completed">
-                <span>{getProgressPercentage(stats.completedSheets, stats.totalSheets)}%</span>
+                <span>{getProgressPercentage(stats.completedSheets, stats.totalAssignments)}%</span>
               </div>
               <div className="progress-info">
                 <h4>{stats.completedSheets}</h4>
@@ -345,7 +361,7 @@ const EnhancedAdminDashboard = ({ user }) => {
             </div>
             <div className="progress-item">
               <div className="progress-circle in-progress">
-                <span>{getProgressPercentage(stats.inProgressSheets, stats.totalSheets)}%</span>
+                <span>{getProgressPercentage(stats.inProgressSheets, stats.totalAssignments)}%</span>
               </div>
               <div className="progress-info">
                 <h4>{stats.inProgressSheets}</h4>
@@ -354,7 +370,7 @@ const EnhancedAdminDashboard = ({ user }) => {
             </div>
             <div className="progress-item">
               <div className="progress-circle pending">
-                <span>{getProgressPercentage(stats.pendingSheets, stats.totalSheets)}%</span>
+                <span>{getProgressPercentage(stats.pendingSheets, stats.totalAssignments)}%</span>
               </div>
               <div className="progress-info">
                 <h4>{stats.pendingSheets}</h4>
