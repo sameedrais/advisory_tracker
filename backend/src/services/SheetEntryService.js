@@ -228,7 +228,7 @@ class SheetEntryService {
           // Try to match product and vendor based on product name
           if (entry.product_name) {
             try {
-              const product = await this.findMatchingProduct(entry.product_name);
+              const product = await this.findMatchingProduct(entry.product_name, entry.oem_vendor);
               if (product) {
                 entry.product_id = product.id;
                 entry.vendor_id = product.vendor_id;
@@ -419,7 +419,7 @@ class SheetEntryService {
             // Try to match product and vendor
             if (entry.product_name) {
               try {
-                const product = await this.findMatchingProduct(entry.product_name);
+                const product = await this.findMatchingProduct(entry.product_name, entry.oem_vendor);
                 if (product) {
                   entry.product_id = product.id;
                   entry.vendor_id = product.vendor_id;
@@ -1006,32 +1006,48 @@ class SheetEntryService {
   }
 
   /**
-   * Find matching product based on product name
+   * Find matching product based on product name, optionally scoped to a
+   * vendor first (higher-confidence match, avoids cross-vendor false
+   * positives) before falling back to a global product-name match.
    * @param {string} productName - Product name to search for
+   * @param {string} [oemVendor] - Vendor name to scope the match to first
    * @returns {Object|null} Matching product with vendor info
    */
-  static async findMatchingProduct(productName) {
+  static async findMatchingProduct(productName, oemVendor = null) {
+    if (!productName) return null;
     try {
-      // First try exact match
-      let product = await db('products')
-        .leftJoin('vendors', 'products.vendor_id', 'vendors.id')
-        .select(
-          'products.*',
-          'vendors.name as vendor_name'
-        )
-        .where('products.name', 'ilike', productName)
-        .first();
-
-      // If no exact match, try partial match
-      if (!product) {
-        product = await db('products')
+      const base = () =>
+        db('products')
           .leftJoin('vendors', 'products.vendor_id', 'vendors.id')
-          .select(
-            'products.*',
-            'vendors.name as vendor_name'
-          )
-          .where('products.name', 'ilike', `%${productName}%`)
-          .first();
+          .select('products.*', 'vendors.name as vendor_name');
+
+      if (oemVendor) {
+        const vendor =
+          (await db('vendors').where('name', 'ilike', oemVendor).first()) ||
+          (await db('vendors').where('name', 'ilike', `%${oemVendor}%`).first());
+
+        if (vendor) {
+          let product = await base()
+            .where('products.vendor_id', vendor.id)
+            .where('products.name', 'ilike', productName)
+            .first();
+
+          if (!product && productName.length >= 4) {
+            product = await base()
+              .where('products.vendor_id', vendor.id)
+              .where('products.name', 'ilike', `%${productName}%`)
+              .first();
+          }
+
+          if (product) return product;
+        }
+      }
+
+      // Fallback: global product-name match (previous behavior)
+      let product = await base().where('products.name', 'ilike', productName).first();
+
+      if (!product && productName.length >= 4) {
+        product = await base().where('products.name', 'ilike', `%${productName}%`).first();
       }
 
       return product;

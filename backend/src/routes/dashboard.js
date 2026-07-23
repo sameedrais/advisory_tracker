@@ -104,6 +104,45 @@ router.get('/stats', requireAuth, requireRole(['admin']), async (req, res) => {
   }
 });
 
+// Risk breakdown restricted to advisories whose product is actually owned
+// by some team (i.e. products the company has confirmed it uses), instead
+// of every advisory in the raw CISA feed regardless of relevance.
+router.get('/risk-overview', requireAuth, requireRole(['admin']), async (req, res) => {
+  try {
+    const rows = await db('sheet_entries')
+      .join('team_products', 'sheet_entries.product_id', 'team_products.product_id')
+      .whereNotNull('sheet_entries.risk_level')
+      .andWhere('sheet_entries.risk_level', '!=', '')
+      .countDistinct('sheet_entries.id as count')
+      .select('sheet_entries.risk_level')
+      .groupBy('sheet_entries.risk_level');
+
+    res.json(rows.map(r => ({ level: r.risk_level, count: parseInt(r.count) })));
+  } catch (error) {
+    console.error('Error fetching risk overview:', error);
+    res.status(500).json({ error: 'Failed to fetch risk overview', details: error.message });
+  }
+});
+
+// Count of company-relevant advisories per team, for the "Advisories by
+// Team" chart. Same team_products join as risk-overview.
+router.get('/advisories-by-team', requireAuth, requireRole(['admin']), async (req, res) => {
+  try {
+    const rows = await db('sheet_entries')
+      .join('team_products', 'sheet_entries.product_id', 'team_products.product_id')
+      .join('teams', 'team_products.team_id', 'teams.id')
+      .countDistinct('sheet_entries.id as count')
+      .select('teams.id as team_id', 'teams.name as team_name')
+      .groupBy('teams.id', 'teams.name')
+      .orderBy('count', 'desc');
+
+    res.json(rows.map(r => ({ teamId: r.team_id, teamName: r.team_name, count: parseInt(r.count) })));
+  } catch (error) {
+    console.error('Error fetching advisories by team:', error);
+    res.status(500).json({ error: 'Failed to fetch advisories by team', details: error.message });
+  }
+});
+
 // Get vendor details with products
 router.get('/vendors/:vendorName', requireAuth, requireRole(['admin']), async (req, res) => {
   try {

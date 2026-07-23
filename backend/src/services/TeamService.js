@@ -183,6 +183,45 @@ class TeamService {
     return await Team.removeMemberFromTeam(userId);
   }
 
+  /**
+   * Get the products a team owns/uses (for advisory-visibility filtering).
+   */
+  static async getTeamProducts(teamId) {
+    const team = await Team.findById(teamId);
+    if (!team) {
+      throw new Error('Team not found');
+    }
+
+    return await db('team_products')
+      .join('products', 'team_products.product_id', 'products.id')
+      .leftJoin('vendors', 'products.vendor_id', 'vendors.id')
+      .where('team_products.team_id', teamId)
+      .select('products.id', 'products.name', 'products.vendor_id', 'vendors.name as vendor_name')
+      .orderBy('vendors.name', 'asc')
+      .orderBy('products.name', 'asc');
+  }
+
+  /**
+   * Replace a team's full product list (used by the admin "Manage Products" UI).
+   */
+  static async setTeamProducts(teamId, productIds) {
+    const team = await Team.findById(teamId);
+    if (!team) {
+      throw new Error('Team not found');
+    }
+
+    const ids = Array.isArray(productIds) ? productIds.map((id) => parseInt(id, 10)).filter(Boolean) : [];
+
+    await db.transaction(async (trx) => {
+      await trx('team_products').where('team_id', teamId).del();
+      if (ids.length > 0) {
+        await trx('team_products').insert(ids.map((productId) => ({ team_id: teamId, product_id: productId })));
+      }
+    });
+
+    return this.getTeamProducts(teamId);
+  }
+
   static async initializeDefaultTeams() {
     const defaultTeams = [
       {

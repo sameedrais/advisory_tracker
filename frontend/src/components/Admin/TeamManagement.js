@@ -2,10 +2,12 @@
 import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import apiClient from '../../services/api';
+import TeamProductsModal from './TeamProductsModal';
 import './TeamManagement.css';
 
 const TeamManagement = () => {
   const [teamStats, setTeamStats] = useState([]);
+  const [realTeams, setRealTeams] = useState([]);
   const [teamEntries, setTeamEntries] = useState({});
   const [selectedTeam, setSelectedTeam] = useState('');
   const [users, setUsers] = useState([]);
@@ -15,6 +17,7 @@ const TeamManagement = () => {
   const [showUserAssignment, setShowUserAssignment] = useState(false);
   const [selectedUser, setSelectedUser] = useState('');
   const [newTeam, setNewTeam] = useState('');
+  const [productsModalTeam, setProductsModalTeam] = useState(null);
 
   useEffect(() => {
     fetchTeamData();
@@ -27,14 +30,20 @@ const TeamManagement = () => {
   const fetchTeamData = async () => {
     try {
       setLoading(true);
-      
-      // Fetch team statistics
+
+      // Fetch the authoritative team list (includes teams with no
+      // sheet_entries yet, e.g. newly created Cyber Security/Networking/IT/SCADA-OT)
+      const teamsResponse = await apiClient.get('/teams/active');
+      const teams = Array.isArray(teamsResponse.data) ? teamsResponse.data : [];
+      setRealTeams(teams);
+
+      // Fetch team statistics (aggregated from sheet_entries.assigned_team)
       const statsResponse = await apiClient.get('/admin/teams/stats');
       const stats = Array.isArray(statsResponse.data) ? statsResponse.data : [];
       setTeamStats(stats);
-      
-      // Set operational teams dynamically from stats
-      setActiveTeams(stats.map(t => t.name));
+
+      // Set operational teams dynamically from the real team list
+      setActiveTeams(teams.map(t => t.name));
 
       // Fetch team entries for monitoring
       const entriesResponse = await apiClient.get('/admin/teams/monitoring');
@@ -45,6 +54,7 @@ const TeamManagement = () => {
       console.error('Error fetching team data:', error);
       toast.error('Failed to fetch team data');
       // Set default empty values on error
+      setRealTeams([]);
       setTeamStats([]);
       setTeamEntries({});
     } finally {
@@ -188,56 +198,82 @@ const TeamManagement = () => {
 
       {/* Team Statistics Cards */}
       <div className="team-stats-grid">
-        {Array.isArray(teamStats) && teamStats.length > 0 ? (
-          teamStats.map(team => (
-            <div key={team.team_name} className="team-stat-card">
-              <div 
-                className="team-header"
-                style={{ borderTopColor: getTeamColor(team.team_name) }}
-              >
-                <h3>{team.team_name ? team.team_name.charAt(0).toUpperCase() + team.team_name.slice(1) : 'Unknown'} Team</h3>
-                <div className="team-badge" style={{ backgroundColor: getTeamColor(team.team_name) }}>
-                  {team.user_count || 0} users
+        {Array.isArray(realTeams) && realTeams.length > 0 ? (
+          realTeams.map(team => {
+            const stat = teamStats.find(
+              s => (s.team_name || '').toLowerCase() === team.name.toLowerCase()
+            ) || {};
+            const totalEntries = stat.total_entries || 0;
+            const completedEntries = stat.completed_entries || 0;
+            const pendingEntries = stat.pending_entries || 0;
+
+            return (
+              <div key={team.id} className="team-stat-card">
+                <div
+                  className="team-header"
+                  style={{ borderTopColor: getTeamColor(team.name) }}
+                >
+                  <h3>{team.name} Team</h3>
+                  <div className="team-badge" style={{ backgroundColor: getTeamColor(team.name) }}>
+                    {stat.user_count || 0} users
+                  </div>
+                </div>
+
+                <div className="stat-row">
+                  <div className="stat-item">
+                    <span className="stat-label">Total Entries</span>
+                    <span className="stat-value">{totalEntries}</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-label">Completed</span>
+                    <span className="stat-value text-success">{completedEntries}</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-label">Pending</span>
+                    <span className="stat-value text-warning">{pendingEntries}</span>
+                  </div>
+                </div>
+
+                <div className="progress-section">
+                  <div className="progress-label">
+                    Entries: {completedEntries}/{totalEntries}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    className="btn btn-outline"
+                    onClick={() => setSelectedTeam(selectedTeam === team.name ? '' : team.name)}
+                  >
+                    {selectedTeam === team.name ? 'Hide Details' : 'View Details'}
+                  </button>
+                  <button
+                    className="btn btn-outline"
+                    onClick={() => setProductsModalTeam(team)}
+                  >
+                    Manage Products
+                  </button>
                 </div>
               </div>
-            
-            <div className="stat-row">
-              <div className="stat-item">
-                <span className="stat-label">Total Entries</span>
-                <span className="stat-value">{team.total_entries}</span>
-              </div>
-              <div className="stat-item">
-                <span className="stat-label">Completed</span>
-                <span className="stat-value text-success">{team.completed_entries}</span>
-              </div>
-              <div className="stat-item">
-                <span className="stat-label">Pending</span>
-                <span className="stat-value text-warning">{team.pending_entries}</span>
-              </div>
-            </div>
-
-            <div className="progress-section">
-              <div className="progress-label">
-                Entries: {team.completed_entries}/{team.total_entries}
-              </div>
-            </div>
-
-            <button 
-              className="btn btn-outline"
-              onClick={() => setSelectedTeam(selectedTeam === team.team_name ? '' : team.team_name)}
-            >
-              {selectedTeam === team.team_name ? 'Hide Details' : 'View Details'}
-            </button>
-          </div>
-        ))) : (
+            );
+          })
+        ) : (
           <div className="no-team-stats">
             <p className="text-muted">
               <i className="fas fa-info-circle me-2"></i>
-              No team statistics available. Team data may still be loading or there might be an issue with the API.
+              No teams available. Team data may still be loading or there might be an issue with the API.
             </p>
           </div>
         )}
       </div>
+
+      {productsModalTeam && (
+        <TeamProductsModal
+          team={productsModalTeam}
+          onClose={() => setProductsModalTeam(null)}
+          onSaveSuccess={fetchTeamData}
+        />
+      )}
 
       {/* Sheet Distribution Section */}
       <div className="sheet-distribution-section">

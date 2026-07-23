@@ -47,7 +47,8 @@ const sheetController = {
       console.log('🔍 Using team ID:', { teamKey, teamId, teamName: team.name });
       
       console.log('📞 Calling SheetService.getTeamSheetData...');
-      const teamData = await SheetService.getTeamSheetData(id, teamId);
+      const applyProductFilter = !(req.user?.role === 'admin' && req.query.unfiltered === 'true');
+      const teamData = await SheetService.getTeamSheetData(id, teamId, false, applyProductFilter);
       console.log('✅ SheetService.getTeamSheetData returned:', teamData ? 'success' : 'null');
       
       res.json(teamData);
@@ -482,7 +483,8 @@ const sheetController = {
   async getTeamSheetDataById(req, res) {
     try {
       const { id, teamId } = req.params;
-      const teamData = await SheetService.getTeamSheetData(id, parseInt(teamId));
+      const applyProductFilter = !(req.user?.role === 'admin' && req.query.unfiltered === 'true');
+      const teamData = await SheetService.getTeamSheetData(id, parseInt(teamId), false, applyProductFilter);
       res.json(teamData);
     } catch (error) {
       const statusCode = error.message === 'Sheet not found' ? 404 : 500;
@@ -512,8 +514,9 @@ const sheetController = {
       } else {
         var teamId = team.id;
       }
-      
-      const teamData = await SheetService.getTeamSheetData(id, teamId);
+
+      const applyProductFilter = !(req.user?.role === 'admin' && req.query.unfiltered === 'true');
+      const teamData = await SheetService.getTeamSheetData(id, teamId, false, applyProductFilter);
       res.json(teamData);
     } catch (error) {
       const statusCode = error.message === 'Sheet not found' ? 404 : 500;

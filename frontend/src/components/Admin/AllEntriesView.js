@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import apiClient from '../../services/api';
 import './AllEntriesView.css';
 
 const AllEntriesView = () => {
@@ -29,21 +29,13 @@ const AllEntriesView = () => {
   }, [entries, filters]);
 
   const fetchAllEntries = async () => {
-    console.log('in here fetching entries')
     try {
       setLoading(true);
-      const token = localStorage.getItem('token');
-      console.log(token)
-      const response = await axios.get('http://172.24.22.50/api/sheet-entries', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await apiClient.get('/sheet-entries');
+      const entriesData = Array.isArray(response.data) ? response.data : [];
 
-      console.log("response is",response)
-
-      setEntries(response.data);
-      calculateStats(response.data);
+      setEntries(entriesData);
+      calculateStats(entriesData);
     } catch (error) {
       console.error('Error fetching entries:', error);
       setError('Error loading entries. Please try again.');
@@ -306,7 +298,7 @@ const AllEntriesView = () => {
                     <td>
                       <div className="sheet-info">
                         <span className="sheet-title">{entry.sheet_title || 'N/A'}</span>
-                        <small className="text-muted">{entry.sheet_month_year || 'N/A'}</small>
+                        <small className="text-muted">{entry.sheet_month || 'N/A'}</small>
                       </div>
                     </td>
                     <td>
@@ -358,13 +350,15 @@ const AllEntriesView = () => {
                         >
                           <i className="fas fa-external-link-alt"></i>
                         </button>
-                        <button 
-                          className="btn btn-sm btn-outline-info"
-                          title="View Sheet"
-                          onClick={() => window.open(`/admin/team-sheets/${entry.sheet_id}/${entry.team_id}`, '_blank')}
-                        >
-                          <i className="fas fa-eye"></i>
-                        </button>
+                        {entry.team_id && (
+                          <button
+                            className="btn btn-sm btn-outline-info"
+                            title="View Sheet"
+                            onClick={() => window.open(`/admin/team-sheets/${entry.sheet_id}/${entry.team_id}`, '_blank')}
+                          >
+                            <i className="fas fa-eye"></i>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -768,7 +768,7 @@ class SheetService {
     return sheetsWithTeamStatus;
   }
 
-  static async getTeamSheetData(sheetId, teamId, showOnlyEdited = false) {
+  static async getTeamSheetData(sheetId, teamId, showOnlyEdited = false, applyProductFilter = true) {
     const sheet = await Sheet.findById(sheetId);
     if (!sheet) {
       throw new Error('Sheet not found');
@@ -788,13 +788,28 @@ class SheetService {
       throw new Error('Team not found');
     }
 
-    // Get all entries for this sheet (teams should see all entries)
-    const teamEntries = await db('sheet_entries')
-      .where('sheet_id', sheetId)
-      .select('*')
-      .orderBy('id');
+    // Get entries for this sheet that are visible to this team. By default
+    // only entries whose product is in this team's product inventory
+    // (team_products) are shown - an advisory only appears once it's known
+    // to affect something the team actually owns. Entries whose product
+    // couldn't be matched to any team's catalog stay hidden (use
+    // applyProductFilter = false, admin-only, to see everything).
+    let teamEntriesQuery = db('sheet_entries').where('sheet_entries.sheet_id', sheetId);
+    if (applyProductFilter) {
+      teamEntriesQuery = teamEntriesQuery
+        .join('team_products', function () {
+          this.on('sheet_entries.product_id', '=', 'team_products.product_id').andOn(
+            'team_products.team_id',
+            '=',
+            db.raw('?', [teamId])
+          );
+        });
+    }
+    const teamEntries = await teamEntriesQuery.select('sheet_entries.*').orderBy('sheet_entries.id');
 
-    // Get all original entries for this sheet (fallback)
+    // Get all original entries for this sheet (unfiltered - used only to
+    // seed sheet_responses rows below, must never be product-filtered so
+    // status tracking still works for every entry regardless of visibility)
     const originalEntries = await db('sheet_entries')
       .where('sheet_id', sheetId)
       .select('*')

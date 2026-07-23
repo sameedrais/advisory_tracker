@@ -1,8 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const teamController = require('../controllers/teamController');
-const { auth } = require('../middlewares/auth');
-const { requirePermission, requireAnyPermission } = require('../middlewares/rbac');
+const { auth, requirePermission, requireAnyPermission } = require('../middlewares/auth');
 const SheetEntryService = require('../services/SheetEntryService');
 const TeamService = require('../services/TeamService');
 
@@ -93,5 +92,9 @@ router.delete('/:id', requirePermission('manage_teams'), teamController.deleteTe
 router.get('/:id/members', requireAnyPermission(['manage_teams', 'manage_users']), teamController.getTeamMembers);
 router.post('/:teamId/members/:userId', requirePermission('manage_teams'), teamController.addMemberToTeam);
 router.delete('/members/:userId', requirePermission('manage_teams'), teamController.removeMemberFromTeam);
+
+// Team <-> product ownership (drives advisory visibility filtering)
+router.get('/:id/products', requireAnyPermission(['manage_teams', 'view_teams']), teamController.getTeamProducts);
+router.put('/:id/products', requirePermission('manage_teams'), teamController.setTeamProducts);
 
 module.exports = router;

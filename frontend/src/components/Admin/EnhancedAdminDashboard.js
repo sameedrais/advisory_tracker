@@ -1,9 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { Chart as ChartJS, ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
+import { Pie, Bar } from 'react-chartjs-2';
 import sheetService from '../../services/sheetService';
 import userService from '../../services/userService';
+import apiClient from '../../services/api';
 import CISAReportGenerator from './CISAReportGenerator';
 import './EnhancedAdminDashboard.css';
+
+ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
+
+const RISK_COLORS = {
+  Critical: '#dc3545',
+  High: '#ff6b6b',
+  Medium: '#feca57',
+  Low: '#48dbfb'
+};
+
+const TEAM_BAR_COLORS = ['#3b82f6', '#16a34a', '#ea580c', '#8b5cf6', '#0891b2', '#dc2626', '#65a30d'];
 
 const EnhancedAdminDashboard = ({ user }) => {
   const [stats, setStats] = useState({
@@ -13,10 +27,6 @@ const EnhancedAdminDashboard = ({ user }) => {
     totalUsers: 0,
     totalVendors: 0,
     totalProducts: 0,
-    criticalRiskEntries: 0,
-    highRiskEntries: 0,
-    mediumRiskEntries: 0,
-    lowRiskEntries: 0,
     completedSheets: 0,
     pendingSheets: 0,
     inProgressSheets: 0
@@ -28,6 +38,8 @@ const EnhancedAdminDashboard = ({ user }) => {
     statuses: []
   });
   const [recentSheets, setRecentSheets] = useState([]);
+  const [riskOverview, setRiskOverview] = useState([]);
+  const [advisoriesByTeam, setAdvisoriesByTeam] = useState([]);
   const [systemHealth, setSystemHealth] = useState({
     databaseStatus: 'healthy',
     apiStatus: 'healthy',
@@ -44,25 +56,10 @@ const EnhancedAdminDashboard = ({ user }) => {
 
   const fetchDashboardStats = async () => {
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch('http://172.24.22.50/api/dashboard/stats', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        }
-      });
-
-      // console.log("fetching dashboard stats",response)
-
-      if (response.ok) {
-        const data = await response.json();
-        console.log('📊 Dashboard API Response:', data);
-        console.log('📈 Summary data:', data.summary);
-        setDashboardData(data);
-        // console.log("test",data.summary.totalVendors)
-        return data;
-      } else {
-        console.error('API response not OK:', response.status, response.statusText);
-      }
+      const response = await apiClient.get('/dashboard/stats');
+      const data = response.data;
+      setDashboardData(data);
+      return data;
     } catch (error) {
       console.error('Error fetching dashboard stats:', error);
     }
@@ -75,7 +72,7 @@ const EnhancedAdminDashboard = ({ user }) => {
       
       // Load dashboard statistics from new API
       const dashboardStats = await fetchDashboardStats();
-      
+
       // Load existing statistics
       const [sheets, entries, users] = await Promise.all([
         sheetService.getAllSheets(),
@@ -83,29 +80,14 @@ const EnhancedAdminDashboard = ({ user }) => {
         userService.getAllUsers()
       ]);
 
-      // Calculate risk statistics from dashboard data or fallback to entries
-      let riskCounts = { critical: 0, high: 0, medium: 0, low: 0 };
-      
-      if (dashboardStats && dashboardStats.risks) {
-        riskCounts = dashboardStats.risks.reduce((acc, risk) => {
-          const level = risk.level?.toLowerCase();
-          if (level === 'critical') acc.critical += risk.count;
-          else if (level === 'high') acc.high += risk.count;
-          else if (level === 'medium') acc.medium += risk.count;
-          else if (level === 'low') acc.low += risk.count;
-          return acc;
-        }, { critical: 0, high: 0, medium: 0, low: 0 });
-      } else {
-        // Fallback to old calculation
-        riskCounts = entries.reduce((acc, entry) => {
-          const risk = entry.risk_level?.toLowerCase();
-          if (risk === 'critical') acc.critical++;
-          else if (risk === 'high') acc.high++;
-          else if (risk === 'medium') acc.medium++;
-          else if (risk === 'low') acc.low++;
-          return acc;
-        }, { critical: 0, high: 0, medium: 0, low: 0 });
-      }
+      // Risk Overview + Advisories-by-Team are scoped to products the
+      // company actually uses (via team_products), unlike the raw CISA feed.
+      const [riskOverviewRes, advisoriesByTeamRes] = await Promise.all([
+        apiClient.get('/dashboard/risk-overview'),
+        apiClient.get('/dashboard/advisories-by-team')
+      ]);
+      setRiskOverview(riskOverviewRes.data || []);
+      setAdvisoriesByTeam(advisoriesByTeamRes.data || []);
 
       const sheetStatusCounts = sheets.reduce((acc, sheet) => {
         const status = sheet.status?.toLowerCase();
@@ -122,10 +104,6 @@ const EnhancedAdminDashboard = ({ user }) => {
         totalTeams: [...new Set(users.filter(u => u.team_name).map(u => u.team_name))].length,
         totalVendors: dashboardStats?.summary?.totalVendors || 0,
         totalProducts: dashboardStats?.summary?.totalProducts || 0,
-        criticalRiskEntries: riskCounts.critical,
-        highRiskEntries: riskCounts.high,
-        mediumRiskEntries: riskCounts.medium,
-        lowRiskEntries: riskCounts.low,
         completedSheets: sheetStatusCounts.completed,
         pendingSheets: sheetStatusCounts.pending,
         inProgressSheets: sheetStatusCounts.inProgress
@@ -151,6 +129,76 @@ const EnhancedAdminDashboard = ({ user }) => {
   const getProgressPercentage = (completed, total) => {
     return total > 0 ? Math.round((completed / total) * 100) : 0;
   };
+
+  const getRiskPieChartData = () => {
+    const labels = riskOverview.map(r => r.level);
+    const data = riskOverview.map(r => r.count);
+    const colors = labels.map(label => RISK_COLORS[label] || '#6c757d');
+
+    return {
+      labels,
+      datasets: [{
+        label: 'Advisories by Risk Level',
+        data,
+        backgroundColor: colors,
+        borderColor: '#ffffff',
+        borderWidth: 2,
+        hoverOffset: 8
+      }]
+    };
+  };
+
+  const getAdvisoriesByTeamChartData = () => {
+    return {
+      labels: advisoriesByTeam.map(t => t.teamName),
+      datasets: [{
+        label: 'Company-Relevant Advisories',
+        data: advisoriesByTeam.map(t => t.count),
+        backgroundColor: advisoriesByTeam.map((_, i) => TEAM_BAR_COLORS[i % TEAM_BAR_COLORS.length]),
+        borderRadius: 6,
+        maxBarThickness: 40
+      }]
+    };
+  };
+
+  const pieChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: 'bottom',
+        labels: { padding: 16, usePointStyle: true, font: { size: 12, weight: '500' } }
+      },
+      tooltip: {
+        callbacks: {
+          label: (context) => {
+            const value = context.parsed;
+            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+            const pct = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+            return `${context.label}: ${value} (${pct}%)`;
+          }
+        }
+      }
+    }
+  };
+
+  const barChartOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: (context) => `${context.parsed.y} advisor${context.parsed.y === 1 ? 'y' : 'ies'}`
+        }
+      }
+    },
+    scales: {
+      y: { beginAtZero: true, ticks: { precision: 0 } }
+    }
+  };
+
+  const totalRiskEntries = riskOverview.reduce((sum, r) => sum + r.count, 0);
 
   if (loading) {
     return (
@@ -238,114 +286,43 @@ const EnhancedAdminDashboard = ({ user }) => {
         <div className="risk-overview">
           <div className="section-header">
             <h3>Risk Overview</h3>
-            <span className="status-badge healthy">
-              {stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries} Total
-            </span>
+            <span className="status-badge healthy">{totalRiskEntries} Total</span>
           </div>
-          
-          {/* Risk Pie Chart */}
-          <div className="risk-pie-chart">
-            <svg width="200" height="200" viewBox="0 0 200 200" className="pie-chart">
-              <circle
-                cx="100"
-                cy="100"
-                r="80"
-                fill="none"
-                stroke="#e2e8f0"
-                strokeWidth="4"
-              />
-              
-              {/* Critical Risk Slice */}
-              {stats.criticalRiskEntries > 0 && (
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="35"
-                  fill="none"
-                  stroke="#dc3545"
-                  strokeWidth="70"
-                  strokeDasharray={`${(stats.criticalRiskEntries / (stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries)) * 220} 220`}
-                  strokeDashoffset="0"
-                  transform="rotate(-90 100 100)"
-                />
-              )}
-              
-              {/* High Risk Slice */}
-              {stats.highRiskEntries > 0 && (
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="35"
-                  fill="none"
-                  stroke="#ff6b6b"
-                  strokeWidth="70"
-                  strokeDasharray={`${(stats.highRiskEntries / (stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries)) * 220} 220`}
-                  strokeDashoffset={`-${(stats.criticalRiskEntries / (stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries)) * 220}`}
-                  transform="rotate(-90 100 100)"
-                />
-              )}
-              
-              {/* Medium Risk Slice */}
-              {stats.mediumRiskEntries > 0 && (
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="35"
-                  fill="none"
-                  stroke="#feca57"
-                  strokeWidth="70"
-                  strokeDasharray={`${(stats.mediumRiskEntries / (stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries)) * 220} 220`}
-                  strokeDashoffset={`-${((stats.criticalRiskEntries + stats.highRiskEntries) / (stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries)) * 220}`}
-                  transform="rotate(-90 100 100)"
-                />
-              )}
-              
-              {/* Low Risk Slice */}
-              {stats.lowRiskEntries > 0 && (
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="35"
-                  fill="none"
-                  stroke="#48dbfb"
-                  strokeWidth="70"
-                  strokeDasharray={`${(stats.lowRiskEntries / (stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries)) * 220} 220`}
-                  strokeDashoffset={`-${((stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries) / (stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries)) * 220}`}
-                  transform="rotate(-90 100 100)"
-                />
-              )}
-              
-              {/* Center text */}
-              <text x="100" y="95" textAnchor="middle" className="pie-chart-center-text">
-                <tspan fontSize="24" fontWeight="bold" fill="#2d3748">
-                  {stats.criticalRiskEntries + stats.highRiskEntries + stats.mediumRiskEntries + stats.lowRiskEntries}
-                </tspan>
-              </text>
-              <text x="100" y="110" textAnchor="middle" className="pie-chart-center-label">
-                <tspan fontSize="12" fill="#718096">Total Risks</tspan>
-              </text>
-            </svg>
+          <p className="text-muted" style={{ marginTop: '-12px', marginBottom: '16px', fontSize: '0.85rem' }}>
+            Advisories affecting products actually installed/used in the company
+          </p>
+
+          {totalRiskEntries > 0 ? (
+            <div style={{ height: '280px' }}>
+              <Pie data={getRiskPieChartData()} options={pieChartOptions} />
+            </div>
+          ) : (
+            <div className="no-data">
+              <i className="fas fa-shield-alt"></i>
+              <p>No company-relevant advisories found yet</p>
+            </div>
+          )}
+        </div>
+
+        <div className="system-health">
+          <div className="section-header">
+            <h3>Advisories by Team</h3>
+            <span className="status-badge healthy">{advisoriesByTeam.length} Teams</span>
           </div>
-          
-          {/* Risk Legend */}
-          <div className="risk-legend">
-            <div className="legend-item">
-              <div className="legend-color" style={{backgroundColor: '#dc3545'}}></div>
-              <span>Critical Risk ({stats.criticalRiskEntries})</span>
+          <p className="text-muted" style={{ marginTop: '-12px', marginBottom: '16px', fontSize: '0.85rem' }}>
+            Count of relevant advisories per team, based on each team's product inventory
+          </p>
+
+          {advisoriesByTeam.length > 0 ? (
+            <div style={{ height: '280px' }}>
+              <Bar data={getAdvisoriesByTeamChartData()} options={barChartOptions} />
             </div>
-            <div className="legend-item">
-              <div className="legend-color" style={{backgroundColor: '#ff6b6b'}}></div>
-              <span>High Risk ({stats.highRiskEntries})</span>
+          ) : (
+            <div className="no-data">
+              <i className="fas fa-users"></i>
+              <p>No team product mappings yet</p>
             </div>
-            <div className="legend-item">
-              <div className="legend-color" style={{backgroundColor: '#feca57'}}></div>
-              <span>Medium Risk ({stats.mediumRiskEntries})</span>
-            </div>
-            <div className="legend-item">
-              <div className="legend-color" style={{backgroundColor: '#48dbfb'}}></div>
-              <span>Low Risk ({stats.lowRiskEntries})</span>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 

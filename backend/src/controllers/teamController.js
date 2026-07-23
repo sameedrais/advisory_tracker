@@ -107,9 +107,32 @@ const teamController = {
       const statusCode = error.message === 'User not found' ? 404 : 500;
       res.status(statusCode).json({ error: error.message });
     }
+  },
+
+  // Get products assigned to a team
+  async getTeamProducts(req, res) {
+    try {
+      const { id } = req.params;
+      const products = await TeamService.getTeamProducts(id);
+      res.json(products);
+    } catch (error) {
+      const statusCode = error.message === 'Team not found' ? 404 : 500;
+      res.status(statusCode).json({ error: error.message });
+    }
+  },
+
+  // Replace the full product list for a team
+  async setTeamProducts(req, res) {
+    try {
+      const { id } = req.params;
+      const { productIds } = req.body;
+      const products = await TeamService.setTeamProducts(id, productIds);
+      res.json(products);
+    } catch (error) {
+      const statusCode = error.message === 'Team not found' ? 404 : 500;
+      res.status(statusCode).json({ error: error.message });
+    }
   }
 };
-
-module.exports = teamController;
 
 module.exports = teamController;

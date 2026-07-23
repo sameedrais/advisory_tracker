@@ -18,6 +18,7 @@ import TeamSheetSwitcher from './components/Admin/TeamSheetSwitcher';
 import AdminTeamSheetView from './components/Admin/AdminTeamSheetView';
 import AllEntriesView from './components/Admin/AllEntriesView';
 import CustomAdvisoryUpload from './components/Admin/CustomAdvisoryUpload';
+import TeamManagement from './components/Admin/TeamManagement';
 
 import NotificationPanel from './components/Admin/NotificationPanel';
 import TeamSheets from './components/TeamSheets/TeamSheets';
@@ -149,6 +150,12 @@ function App() {
                       Custom Advisories
                     </Link>
                   )}
+                  {user && user.role === 'admin' && (
+                    <Link className="nav-link text-white" to="/admin/teams">
+                      <i className="fas fa-sitemap me-1"></i>
+                      Teams
+                    </Link>
+                  )}
                 </div>
                 
                 <div className="navbar-nav ms-auto">
@@ -262,8 +269,11 @@ function App() {
                   {user && user.role === 'admin' && (
                     <Route path="/admin/custom-advisories" element={<CustomAdvisoryUpload />} />
                   )}
+                  {user && user.role === 'admin' && (
+                    <Route path="/admin/teams" element={<TeamManagement />} />
+                  )}
 
-                  
+
                   {/* Default redirect based on role */}
                   <Route path="/" element={
                     user && user.role === 'admin' 
