@@ -11,7 +11,9 @@
   justify-content: center;
   padding: 24px;
   background: var(--bg);
+  background-image: var(--bg-gradient);
   position: relative;
+  overflow: hidden;
 }
 
 .login-theme-toggle {
@@ -20,18 +22,41 @@
   right: 20px;
 }
 
+@keyframes login-card-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 .login-card {
   width: 100%;
   max-width: 420px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
   padding: 40px;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.12);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  animation: login-card-in var(--duration) var(--ease-out) both;
+  position: relative;
+}
+
+.login-card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--gradient-accent);
+  opacity: 0.35;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
 }
 
 [data-theme='dark'] .login-card {
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5), var(--shadow-glow);
 }
 
 .login-brand-icon {
@@ -39,12 +64,13 @@
   height: 56px;
   margin: 0 auto 16px;
   border-radius: 50%;
-  background: rgba(var(--primary-rgb), 0.12);
-  color: var(--primary);
+  background: var(--gradient-accent);
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
+  box-shadow: var(--shadow-glow);
 }
 
 .login-title {
@@ -88,12 +114,12 @@
 .login-input {
   width: 100%;
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   font-size: 0.95rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .login-input::placeholder {
@@ -102,8 +128,8 @@
 
 .login-input:focus {
   outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 0.2rem rgba(var(--primary-rgb), 0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2);
 }
 
 .login-password-wrapper {
@@ -130,27 +156,32 @@
 }
 
 .login-password-toggle:hover {
-  color: var(--primary);
+  color: var(--accent);
 }
 
 .login-submit-btn {
   width: 100%;
   padding: 11px;
   border: none;
-  border-radius: 10px;
-  background: var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--gradient-primary);
   color: var(--primary-contrast);
   font-weight: 600;
   font-size: 0.95rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: filter 0.15s ease, transform 0.15s ease;
+  transition: filter var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .login-submit-btn:hover:not(:disabled) {
-  filter: brightness(0.94);
+  filter: brightness(1.08);
   transform: translateY(-1px);
+  box-shadow: var(--shadow-glow);
+}
+
+.login-submit-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
 }
 
 .login-submit-btn:disabled {

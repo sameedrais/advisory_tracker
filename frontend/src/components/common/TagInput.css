@@ -19,9 +19,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: var(--primary, #0d6efd);
+  background: var(--gradient-accent, #0d6efd);
   color: #fff;
-  border-radius: 999px;
+  border-radius: var(--radius-full, 999px);
   padding: 1px 4px 1px 8px;
   font-size: 0.75rem;
   line-height: 1.6;

@@ -29,13 +29,19 @@
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--surface-2);
+  transition: transform var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+
+.member-row:hover {
+  transform: translateX(2px);
+  border-color: rgba(var(--accent-rgb), 0.35);
 }
 
 .member-row-lead {
-  border-color: var(--primary);
-  background: rgba(var(--primary-rgb), 0.06);
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08);
 }
 
 .member-avatar {
@@ -54,9 +60,9 @@
 }
 
 .member-avatar-lead {
-  background: var(--primary);
-  color: var(--primary-contrast);
-  border-color: var(--primary);
+  background: var(--gradient-accent);
+  color: #fff;
+  border-color: transparent;
 }
 
 .member-info {
@@ -98,9 +104,9 @@
 }
 
 .member-role-lead {
-  background: var(--primary);
-  color: var(--primary-contrast);
-  border-color: var(--primary);
+  background: var(--gradient-accent);
+  color: #fff;
+  border-color: transparent;
 }
 
 .no-members-message {

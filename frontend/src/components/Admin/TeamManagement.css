@@ -22,13 +22,14 @@
 }
 
 .btn-primary {
-  background-color: var(--primary, #3b82f6);
+  background: var(--gradient-primary);
   color: var(--primary-contrast, #fff);
 }
 
 .btn-primary:hover {
-  filter: brightness(0.92);
+  filter: brightness(1.06);
   transform: translateY(-1px);
+  box-shadow: var(--shadow-glow);
 }
 
 .btn-secondary {
@@ -71,12 +72,13 @@
 
 /* User Assignment Panel */
 .user-assignment-panel {
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #e2e8f0);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
   padding: 24px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   margin-bottom: 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(10px);
 }
 
 .user-assignment-panel h3 {
@@ -117,24 +119,26 @@
 }
 
 .team-stat-card {
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: 12px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: var(--shadow-lift);
+  transition: transform var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out), border-color var(--duration) var(--ease-out);
   display: flex;
   flex-direction: column;
+  backdrop-filter: blur(10px);
 }
 
 .team-stat-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.12);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-glow), var(--shadow-lift);
+  border-color: rgba(var(--accent-rgb), 0.3);
 }
 
 .team-header {
   padding: 18px 20px;
-  border-top: 4px solid var(--primary, #3b82f6);
+  border-top: 4px solid var(--accent);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -231,8 +235,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--primary, #3b82f6);
-  color: var(--primary-contrast, #fff);
+  background: var(--gradient-accent);
+  color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -330,17 +334,19 @@
 
 .sheet-card {
   border: 1px solid var(--border, #e5e7eb);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   padding: 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  transition: border-color 0.15s ease;
+  transition: border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
   background: var(--surface, transparent);
 }
 
 .sheet-card:hover {
-  border-color: var(--primary, #3b82f6);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-glow);
 }
 
 .sheet-info h4 {

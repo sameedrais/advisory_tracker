@@ -20,18 +20,19 @@
   color: var(--text);
   border: 1px solid var(--border);
   margin-bottom: 5px;
-  border-radius: 5px;
-  transition: all 0.2s ease;
+  border-radius: var(--radius-sm);
+  transition: all var(--duration-fast) var(--ease-out);
 }
 
 .team-sheet-switcher .list-group-item:hover:not(.disabled) {
   background-color: var(--surface-2);
-  border-color: var(--primary);
+  border-color: var(--accent);
+  transform: translateX(2px);
 }
 
 .team-sheet-switcher .list-group-item.active {
-  background-color: var(--primary);
-  border-color: var(--primary);
+  background: var(--gradient-primary);
+  border-color: transparent;
   color: var(--primary-contrast);
 }
 
@@ -129,22 +130,22 @@
 
 .live-view-section .card {
   border: 1px solid var(--border);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  transition: all 0.3s ease;
+  box-shadow: var(--shadow-lift);
+  transition: all var(--duration) var(--ease-out);
 }
 
 .live-view-section .card:hover {
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-glow), var(--shadow-lift);
 }
 
 .live-view-section .progress {
   background-color: var(--surface-2);
-  border-radius: 10px;
+  border-radius: var(--radius-full);
 }
 
 .live-view-section .progress-bar {
-  border-radius: 10px;
-  transition: width 0.6s ease;
+  border-radius: var(--radius-full);
+  transition: width 0.6s var(--ease-out);
 }
 
 .live-view-section .form-check-input:checked {

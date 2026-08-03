@@ -3,16 +3,13 @@
 }
 
 .details-card {
-  border-radius: 16px;
-  background: var(--surface);
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
   color: var(--text);
   overflow: hidden;
-}
-
-[data-theme='dark'] .details-card {
-  background: var(--surface);
-  border: 1px solid var(--border) !important;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important;
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--shadow-lift);
+  backdrop-filter: blur(10px);
 }
 
 .affected-products-box {
@@ -29,19 +26,19 @@
 }
 
 .back-btn {
-  transition: transform 0.2s ease;
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 .back-btn:hover {
   transform: translateX(-5px);
-  color: var(--primary) !important;
+  color: var(--accent) !important;
 }
 
 .action-btn {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition: transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 .action-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(var(--primary-rgb), 0.3) !important;
+  box-shadow: var(--shadow-glow) !important;
 }
 
 .attachment-type-badge {

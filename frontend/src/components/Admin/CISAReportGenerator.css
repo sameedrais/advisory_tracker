@@ -8,12 +8,24 @@
 .cisa-report-generator { background: var(--bg); color: var(--text); }
 
 .cisa-header {
-  background: var(--surface);
+  background: var(--glass-bg);
   backdrop-filter: blur(20px);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   padding: 2rem;
   margin-bottom: 2rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lift);
+}
+
+.cisa-header-content h2 {
+  background: var(--gradient-accent);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.cisa-header-content h2 i {
+  -webkit-text-fill-color: initial;
 }
 
 .cisa-header-content h2 {
@@ -36,12 +48,13 @@
 }
 
 .cisa-form-container {
-  background: var(--surface);
+  background: var(--glass-bg);
   backdrop-filter: blur(20px);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   padding: 2rem;
   margin-bottom: 2rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lift);
 }
 
 .cisa-form {
@@ -73,18 +86,18 @@
 .cisa-select {
   padding: 0.75rem 1rem;
   border: 2px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
   font-size: 1rem;
-  transition: all 0.3s ease;
+  transition: all var(--duration) var(--ease-out);
   backdrop-filter: blur(10px);
 }
 
 .cisa-select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.2);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.2);
 }
 
 .cisa-select option { background: var(--surface); color: var(--text); }
@@ -100,11 +113,11 @@
 .cisa-btn {
   padding: 0.875rem 2rem;
   border: none;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   font-weight: 600;
   font-size: 1rem;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: all var(--duration) var(--ease-out);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -119,20 +132,24 @@
   cursor: not-allowed;
 }
 
-.cisa-btn-preview { background: #3b82f6; color: #ffffff; border-color: #2563eb; }
-
-.cisa-btn-preview:hover:not(:disabled) {
-  background: rgba(52, 152, 219, 1);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(52, 152, 219, 0.3);
+.cisa-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
 }
 
-.cisa-btn-generate { background: #10b981; color: #ffffff; border-color: #059669; }
+.cisa-btn-preview { background: var(--gradient-primary); color: #ffffff; }
+
+.cisa-btn-preview:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-glow);
+}
+
+.cisa-btn-generate { background: linear-gradient(135deg, var(--success), #059669); color: #ffffff; }
 
 .cisa-btn-generate:hover:not(:disabled) {
-  background: rgba(76, 175, 80, 1);
+  filter: brightness(1.08);
   transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(76, 175, 80, 0.3);
+  box-shadow: 0 8px 25px rgba(var(--success-rgb), 0.35);
 }
 
 .cisa-message {
@@ -151,12 +168,13 @@
 .cisa-error { background: rgba(239, 68, 68, 0.12); border: 1px solid #ef4444; color: var(--text); }
 
 .cisa-preview {
-  background: var(--surface);
-  border-radius: 16px;
+  background: var(--glass-bg);
+  border-radius: var(--radius-lg);
   padding: 2rem;
   margin-top: 2rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
   backdrop-filter: blur(10px);
+  box-shadow: var(--shadow-lift);
 }
 
 .cisa-preview-header {
@@ -184,9 +202,10 @@
 }
 
 .cisa-count {
-  background: rgba(76, 175, 80, 0.8);
+  background: var(--gradient-accent);
+  color: #fff;
   padding: 0.5rem 1rem;
-  border-radius: 20px;
+  border-radius: var(--radius-full);
   font-weight: 600;
   font-size: 0.9rem;
 }
@@ -211,16 +230,15 @@
 .cisa-advisory-item {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 1.5rem;
-  transition: all 0.3s ease;
+  transition: all var(--duration) var(--ease-out);
 }
 .cisa-advisory-item:hover {
-  /* Was a hardcoded white-based rgba tint - barely perceptible against a
-     light-theme card (only ever read as a "hover lightening" on dark). */
-  background: rgba(var(--primary-rgb), 0.06);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  background: rgba(var(--accent-rgb), 0.07);
+  border-color: rgba(var(--accent-rgb), 0.3);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-glow);
 }
 
 .advisory-header {
@@ -234,7 +252,7 @@
   background: #ef4444;
   color: #ffffff;
   padding: 0.25rem 0.75rem;
-  border-radius: 20px;
+  border-radius: var(--radius-full);
   font-size: 0.85rem;
   font-weight: 600;
 }
@@ -259,10 +277,10 @@
 }
 
 .advisory-type {
-  background: #8b5cf6;
+  background: var(--gradient-accent);
   color: #ffffff;
   padding: 0.25rem 0.75rem;
-  border-radius: 20px;
+  border-radius: var(--radius-full);
   font-size: 0.85rem;
   font-weight: 500;
 }
@@ -292,11 +310,12 @@
 }
 
 .cisa-info {
-  background: var(--surface);
+  background: var(--glass-bg);
   backdrop-filter: blur(20px);
-  border-radius: 20px;
+  border-radius: var(--radius-lg);
   padding: 2rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-lift);
 }
 
 .cisa-info h4 {

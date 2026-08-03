@@ -8,7 +8,7 @@
 .info-panel {
   background: var(--surface-2, #f1f5f9);
   border: 1px solid var(--border, #e2e8f0);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 16px 18px;
   margin-bottom: 20px;
 }
@@ -104,16 +104,17 @@
   padding: 10px 16px;
   background: var(--surface-2, #f1f5f9);
   border: 1px dashed var(--border, #cbd5e1);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   width: fit-content;
   color: var(--text, #0f172a);
   font-weight: 500;
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
 }
 
 .file-input-label:hover {
-  border-color: var(--primary, #2563eb);
+  border-color: var(--accent);
+  transform: translateY(-1px);
 }
 
 .team-products-modal input[type='file'] {
@@ -162,9 +163,15 @@
   align-items: center;
   background: var(--surface-2, #f8fafc);
   border: 1px solid var(--border, #e5e7eb);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 12px 14px;
   color: var(--text, #0f172a);
+  transition: transform var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+}
+
+.assigned-product-row:hover {
+  transform: translateX(2px);
+  border-color: rgba(var(--accent-rgb), 0.3);
 }
 
 .assigned-product-vendor {

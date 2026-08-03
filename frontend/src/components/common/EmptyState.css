@@ -1,8 +1,8 @@
 .empty-state {
   text-align: center;
   padding: 48px 24px;
-  border: 1px dashed var(--border);
-  border-radius: 12px;
+  border: 1px dashed rgba(var(--accent-rgb), 0.35);
+  border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
 }

@@ -36,9 +36,14 @@ a:hover {
 
 /* Top navigation */
 .app-navbar {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  background: var(--glass-bg) !important;
+  border-bottom: 1px solid var(--glass-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  position: sticky;
+  top: 0;
+  z-index: 1030;
 }
 
 .app-navbar-brand {
@@ -49,7 +54,11 @@ a:hover {
 }
 
 .app-navbar-brand i {
-  color: var(--primary);
+  background: var(--gradient-accent);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(var(--accent-rgb), 0.45));
 }
 
 .app-navbar .navbar-toggler {
@@ -95,19 +104,27 @@ a:hover {
   font-weight: 500;
   text-align: center;
   line-height: 1.15;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
 }
 
 .app-navbar .navbar-nav.me-auto .nav-link i {
   font-size: 1.05rem;
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 
 .app-navbar .navbar-nav.me-auto .nav-link:hover {
-  background: var(--surface-2);
+  background: rgba(var(--accent-rgb), 0.1);
+  transform: translateY(-1px);
+}
+
+.app-navbar .navbar-nav.me-auto .nav-link:hover i {
+  transform: scale(1.1);
 }
 
 .app-navbar .navbar-nav.me-auto .nav-link.active {
-  background: rgba(var(--primary-rgb), 0.1);
+  background: rgba(var(--accent-rgb), 0.14);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.25);
 }
 
 /* The background tile above is the active-state treatment for these compact
@@ -120,7 +137,7 @@ a:hover {
 /* Marks the current page in the nav - previously there was no visual
    indication at all of which page was active. */
 .app-navbar .navbar-nav .nav-link.active {
-  color: var(--primary) !important;
+  color: var(--accent) !important;
   font-weight: 600;
 }
 
@@ -131,8 +148,9 @@ a:hover {
   right: 0.5rem;
   bottom: 0;
   height: 2px;
-  background: var(--primary);
+  background: var(--gradient-accent);
   border-radius: 2px;
+  box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.6);
 }
 
 /* Minimal single icon-only theme switch - replaces the old two-button
@@ -152,16 +170,22 @@ a:hover {
   color: var(--muted-text);
   font-size: 0.85rem;
   line-height: 1;
-  transition: color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  transition: color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .theme-toggle-btn-icon i {
   margin-right: 0 !important;
+  transition: transform var(--duration) var(--ease-out);
 }
 
 .theme-toggle-btn-icon:hover {
-  color: var(--primary);
-  border-color: var(--primary);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.35);
+}
+
+.theme-toggle-btn-icon:hover i {
+  transform: rotate(25deg) scale(1.1);
 }
 
 .theme-toggle-btn-icon:active {
@@ -187,33 +211,37 @@ a:hover {
 }
 
 .dashboard-card {
-  transition: transform 0.2s;
+  transition: transform var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out), border-color var(--duration) var(--ease-out);
   cursor: pointer;
 }
 
 .dashboard-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-glow), var(--shadow-lift);
+  border-color: rgba(var(--accent-rgb), 0.4) !important;
 }
 
 .upload-area {
-  border: 2px dashed var(--primary);
-  border-radius: 10px;
+  border: 2px dashed rgba(var(--accent-rgb), 0.5);
+  border-radius: var(--radius-lg);
   padding: 40px;
   text-align: center;
   background-color: var(--surface-2);
   color: var(--text);
-  transition: all 0.3s ease;
+  transition: all var(--duration) var(--ease-out);
 }
 
 .upload-area:hover {
-  background-color: rgba(var(--primary-rgb), 0.06);
-  border-color: var(--primary);
+  background-color: rgba(var(--accent-rgb), 0.06);
+  border-color: var(--accent);
+  transform: translateY(-2px);
 }
 
 .upload-area.dragover {
-  background-color: rgba(var(--primary-rgb), 0.12);
-  border-color: var(--primary);
+  background-color: rgba(var(--accent-rgb), 0.12);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-glow);
+  transform: scale(1.01);
 }
 
 /* Notification highlight animation */
@@ -232,6 +260,12 @@ a:hover {
 .entry-card {
   border-left: 4px solid #007bff;
   margin-bottom: 15px;
+  transition: transform var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out);
+}
+
+.entry-card:hover {
+  transform: translateX(2px);
+  box-shadow: var(--shadow-lift);
 }
 
 .entry-card.risk-critical {
@@ -268,9 +302,15 @@ a:hover {
 
 .stats-card {
   border: none;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--primary), #0056b3);
+  border-radius: var(--radius-lg);
+  background: var(--gradient-primary);
   color: var(--primary-contrast);
+  transition: transform var(--duration) var(--ease-out), box-shadow var(--duration) var(--ease-out);
+}
+
+.stats-card:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-glow), var(--shadow-lift);
 }
 
 .stats-card h3 {
@@ -280,15 +320,19 @@ a:hover {
 }
 
 .btn-primary-custom {
-  background: linear-gradient(135deg, var(--primary), #1e40af);
+  background: var(--gradient-primary);
   border: none;
-  border-radius: 25px;
+  border-radius: var(--radius-full);
   padding: 10px 30px;
   font-weight: 500;
-  transition: all 0.3s ease;
+  transition: all var(--duration) var(--ease-out);
 }
 
 .btn-primary-custom:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(0,123,255,0.3);
+  box-shadow: var(--shadow-glow);
+}
+
+.btn-primary-custom:active {
+  transform: translateY(0) scale(0.97);
 }
