@@ -6,6 +6,7 @@ const TeamService = require('../services/TeamService');
 // all resolve without the caller needing an exact template.
 const VENDOR_COLUMN_ALIASES = ['vendor name', 'oem/vendor', 'vendor_name', 'vendor', 'oem', 'manufacturer'];
 const PRODUCT_COLUMN_ALIASES = ['product name', 'product_name', 'product', 'name'];
+const VERSION_COLUMN_ALIASES = ['version', 'product version', 'ver', 'firmware version'];
 
 // knex's .returning('id') resolves to raw scalar ids on some drivers and to
 // { id } row objects on others (see BaseModel.create for the same guard).
@@ -14,10 +15,11 @@ function extractId(result) {
 }
 
 // Resolve which header in `headers` represents a given field, skipping any
-// header already claimed by another field so "Product" can't also win as
+// header(s) already claimed by another field so "Product" can't also win as
 // the vendor column on sheets that only have product data.
-function resolveColumn(headers, aliases, excludeHeader) {
-  const candidates = headers.filter((h) => h !== excludeHeader);
+function resolveColumn(headers, aliases, excludeHeaders) {
+  const excluded = Array.isArray(excludeHeaders) ? excludeHeaders : (excludeHeaders ? [excludeHeaders] : []);
+  const candidates = headers.filter((h) => !excluded.includes(h));
   const lower = candidates.map((h) => String(h).toLowerCase().trim());
 
   for (const alias of aliases) {
@@ -193,7 +195,8 @@ const teamController = {
       }
 
       const vendorColumn = resolveColumn(headers, VENDOR_COLUMN_ALIASES);
-      const productColumn = resolveColumn(headers, PRODUCT_COLUMN_ALIASES, vendorColumn);
+      const productColumn = resolveColumn(headers, PRODUCT_COLUMN_ALIASES, [vendorColumn]);
+      const versionColumn = resolveColumn(headers, VERSION_COLUMN_ALIASES, [vendorColumn, productColumn]);
 
       if (!vendorColumn || !productColumn) {
         const missing = [!vendorColumn && 'Vendor Name', !productColumn && 'Product Name'].filter(Boolean);
@@ -233,6 +236,11 @@ const teamController = {
             importedVendorMap[vendorKey] = vendor;
           }
 
+          const versionValue = versionColumn ? row[versionColumn] : undefined;
+          const versionKey = versionValue !== undefined && versionValue !== null
+            ? String(versionValue).trim()
+            : '';
+
           const productKey = String(productName).trim();
           let product = await trx('products')
             .whereRaw('LOWER(name) = LOWER(?)', [productKey])
@@ -241,9 +249,14 @@ const teamController = {
 
           if (!product) {
             const [inserted] = await trx('products')
-              .insert({ name: productKey, vendor_id: vendor.id })
+              .insert({ name: productKey, vendor_id: vendor.id, version: versionKey || null })
               .returning('id');
             product = await trx('products').where('id', extractId(inserted)).first();
+          } else if (versionKey && versionKey !== (product.version || '')) {
+            // Sheet supplied a version for a product that already exists -
+            // keep the master record's version in sync with the latest upload.
+            await trx('products').where('id', product.id).update({ version: versionKey });
+            product = await trx('products').where('id', product.id).first();
           }
 
           if (product && !productIds.includes(product.id)) {
@@ -304,6 +317,130 @@ const teamController = {
     } catch (error) {
       console.error('Error uploading team products:', error);
       res.status(500).json({ error: error.message || 'Failed to upload team products' });
+    }
+  },
+
+  // Create (or find) a single product by vendor/product/version and assign
+  // it to the team - the single-item counterpart to uploadTeamProducts,
+  // used by the "Add a Single Product" form in the admin UI.
+  async createTeamProduct(req, res) {
+    try {
+      const { id } = req.params;
+      const team = await TeamService.getTeamById(id);
+      if (!team) {
+        return res.status(404).json({ error: 'Team not found' });
+      }
+
+      const { vendorName, productName, version } = req.body;
+      const trimmedVendor = String(vendorName || '').trim();
+      const trimmedProduct = String(productName || '').trim();
+      const trimmedVersion = String(version || '').trim();
+
+      if (!trimmedVendor || !trimmedProduct) {
+        return res.status(400).json({ error: 'Vendor name and product name are required' });
+      }
+
+      const db = require('../config/db');
+      const { product, assigned } = await db.transaction(async (trx) => {
+        let vendor = await trx('vendors')
+          .whereRaw('LOWER(name) = LOWER(?)', [trimmedVendor])
+          .first();
+
+        if (!vendor) {
+          const [inserted] = await trx('vendors').insert({ name: trimmedVendor }).returning('id');
+          vendor = await trx('vendors').where('id', extractId(inserted)).first();
+        }
+
+        let productRow = await trx('products')
+          .whereRaw('LOWER(name) = LOWER(?)', [trimmedProduct])
+          .andWhere('vendor_id', vendor.id)
+          .first();
+
+        if (!productRow) {
+          const [inserted] = await trx('products')
+            .insert({ name: trimmedProduct, vendor_id: vendor.id, version: trimmedVersion || null })
+            .returning('id');
+          productRow = await trx('products').where('id', extractId(inserted)).first();
+        } else if (trimmedVersion && trimmedVersion !== (productRow.version || '')) {
+          await trx('products').where('id', productRow.id).update({ version: trimmedVersion });
+          productRow = await trx('products').where('id', productRow.id).first();
+        }
+
+        const existingAssignment = await trx('team_products')
+          .where({ team_id: id, product_id: productRow.id })
+          .first();
+
+        let wasAssigned = false;
+        if (!existingAssignment) {
+          await trx('team_products').insert({ team_id: id, product_id: productRow.id });
+          wasAssigned = true;
+        }
+
+        return { product: productRow, assigned: wasAssigned };
+      });
+
+      const products = await TeamService.getTeamProducts(id);
+      const message = assigned
+        ? `${product.name} added to ${team.name}.`
+        : `${product.name} is already assigned to ${team.name}.`;
+
+      res.status(assigned ? 201 : 200).json({ message, products });
+    } catch (error) {
+      console.error('Error creating team product:', error);
+      res.status(500).json({ error: error.message || 'Failed to create product' });
+    }
+  },
+
+  // Edit a product's name/vendor/version. Products are shared master data
+  // (the same row can be assigned to multiple teams via team_products), so
+  // this intentionally updates the underlying product record rather than
+  // creating a team-scoped copy - fixing a typo here fixes it everywhere
+  // the product is referenced.
+  async updateTeamProduct(req, res) {
+    try {
+      const { id, productId } = req.params;
+      const team = await TeamService.getTeamById(id);
+      if (!team) {
+        return res.status(404).json({ error: 'Team not found' });
+      }
+
+      const db = require('../config/db');
+      const existingProduct = await db('products').where('id', productId).first();
+      if (!existingProduct) {
+        return res.status(404).json({ error: 'Product not found' });
+      }
+
+      const { productName, vendorName, version } = req.body;
+      const trimmedProduct = String(productName || '').trim();
+      const trimmedVendor = String(vendorName || '').trim();
+      const trimmedVersion = String(version || '').trim();
+
+      if (!trimmedProduct || !trimmedVendor) {
+        return res.status(400).json({ error: 'Vendor name and product name are required' });
+      }
+
+      await db.transaction(async (trx) => {
+        let vendor = await trx('vendors')
+          .whereRaw('LOWER(name) = LOWER(?)', [trimmedVendor])
+          .first();
+
+        if (!vendor) {
+          const [inserted] = await trx('vendors').insert({ name: trimmedVendor }).returning('id');
+          vendor = await trx('vendors').where('id', extractId(inserted)).first();
+        }
+
+        await trx('products').where('id', productId).update({
+          name: trimmedProduct,
+          vendor_id: vendor.id,
+          version: trimmedVersion || null
+        });
+      });
+
+      const products = await TeamService.getTeamProducts(id);
+      res.json({ message: 'Product updated successfully', products });
+    } catch (error) {
+      console.error('Error updating team product:', error);
+      res.status(500).json({ error: error.message || 'Failed to update product' });
     }
   },
 

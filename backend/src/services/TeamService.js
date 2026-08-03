@@ -196,7 +196,7 @@ class TeamService {
       .join('products', 'team_products.product_id', 'products.id')
       .leftJoin('vendors', 'products.vendor_id', 'vendors.id')
       .where('team_products.team_id', teamId)
-      .select('products.id', 'products.name', 'products.vendor_id', 'vendors.name as vendor_name')
+      .select('products.id', 'products.name', 'products.vendor_id', 'products.version', 'vendors.name as vendor_name')
       .orderBy('vendors.name', 'asc')
       .orderBy('products.name', 'asc');
   }

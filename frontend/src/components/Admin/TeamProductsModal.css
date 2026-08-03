@@ -197,6 +197,92 @@
   max-width: 260px;
 }
 
+/* Add-a-single-product form */
+.manual-add-section h4 {
+  margin: 0 0 10px;
+  color: var(--text, #0f172a);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.manual-add-grid {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.2fr) minmax(140px, 1.2fr) minmax(100px, 0.8fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.manual-add-field label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted-text, #64748b);
+  margin-bottom: 4px;
+}
+
+.manual-add-field input {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border, #d1d5db);
+  background: var(--surface, #fff);
+  color: var(--text, #0f172a);
+  width: 100%;
+  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.manual-add-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.15);
+}
+
+.manual-add-field input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.manual-add-btn {
+  white-space: nowrap;
+}
+
+/* Assigned product row - version line + edit/delete action group */
+.assigned-product-version {
+  font-size: 0.78rem;
+  color: var(--muted-text, #6b7280);
+  margin-top: 2px;
+}
+
+.assigned-product-version .version-label {
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.assigned-product-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Inline edit form replacing a row's normal display+actions */
+.assigned-product-edit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.assigned-product-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.assigned-product-edit-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 @media (max-width: 560px) {
   .info-panel-grid {
     grid-template-columns: 1fr;
@@ -209,5 +295,13 @@
 
   .team-products-modal .form-select {
     max-width: none;
+  }
+
+  .manual-add-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .assigned-product-edit-grid {
+    grid-template-columns: 1fr;
   }
 }

@@ -104,7 +104,9 @@ router.delete('/members/:userId', requirePermission('manage_teams'), teamControl
 // Team <-> product ownership (drives advisory visibility filtering)
 router.get('/:id/products', requireAnyPermission(['manage_teams', 'view_teams']), teamController.getTeamProducts);
 router.put('/:id/products', requirePermission('manage_teams'), teamController.setTeamProducts);
+router.post('/:id/products', requirePermission('manage_teams'), teamController.createTeamProduct);
 router.post('/:id/products/upload', requirePermission('manage_teams'), uploadMiddleware, teamController.uploadTeamProducts);
+router.put('/:id/products/:productId', requirePermission('manage_teams'), teamController.updateTeamProduct);
 router.delete('/:id/products/:productId', requirePermission('manage_teams'), teamController.removeTeamProduct);
 
 module.exports = router;
