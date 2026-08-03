@@ -113,6 +113,7 @@ export const TABLE_COLUMNS = {
     { key: 'risk_level', label: 'Risk Level', sortable: true },
     { key: 'cve', label: 'CVE', sortable: false },
     { key: 'deployed_in_ke', label: 'Deployed in KE', sortable: true },
+    { key: 'sites', label: 'Site(s)', sortable: false },
     { key: 'month', label: 'Month', sortable: true },
     { key: 'year', label: 'Year', sortable: true }
   ],
@@ -122,6 +123,7 @@ export const TABLE_COLUMNS = {
     { key: 'risk_level', label: 'Risk Level', sortable: true },
     { key: 'cve', label: 'CVE', sortable: false },
     { key: 'deployed_in_ke', label: 'Deployed in KE', sortable: true },
+    { key: 'sites', label: 'Site(s)', sortable: false },
     { key: 'month', label: 'Month', sortable: true },
     { key: 'year', label: 'Year', sortable: true }
   ]

@@ -14,7 +14,7 @@ class SheetResponse {
   static async findByTeamSheetId(teamSheetId) {
     const result = await db('sheet_responses as sr')
       .join('sheet_entries as se', 'sr.original_entry_id', 'se.id')
-      .select('sr.*', 'se.product_name as original_product_name', 'se.site as original_site')
+      .select('sr.*', 'se.product_name as original_product_name', 'se.sites as original_sites')
       .where('sr.team_sheet_id', teamSheetId)
       .orderBy('sr.id');
     return result;
@@ -41,7 +41,7 @@ class SheetResponse {
         'se.cve',
         'se.source',
         'se.risk_level',
-        'se.site as original_site',
+        'se.sites as original_sites',
         'ts.id as team_sheet_id'
       )
       .orderBy('sr.id');
@@ -65,7 +65,7 @@ class SheetResponse {
       compensatory_controls_details,
       estimated_time,
       comments,
-      site,
+      sites,
       updated_by
     } = responseData;
 
@@ -85,7 +85,7 @@ class SheetResponse {
         compensatory_controls_details,
         estimated_time,
         comments,
-        site,
+        sites: JSON.stringify(sites || []),
         updated_by,
         created_at: db.fn.now(),
         updated_at: db.fn.now()
@@ -139,20 +139,47 @@ class SheetResponse {
       return existingResponses; // Already initialized
     }
 
+    // Every team gets every entry in the sheet (full sheet), but if this
+    // team actually owns the entry's product (team_products), that product
+    // is confirmed installed/vulnerable for this team, so deployed_in_ke is
+    // forced to 'Y' regardless of what the uploaded Excel said. Always the
+    // same 'Y'/'N' values a team member's manual edit would send (see
+    // TeamSheetEditor's Deployed in KE dropdown and team-responses.js), so
+    // an auto-flagged entry and a manually-flagged one are indistinguishable
+    // everywhere downstream (AllEntriesView, dashboard charts, etc.).
+    const teamSheet = await db('team_sheets').where('id', teamSheetId).first();
+    const teamId = teamSheet && teamSheet.team_id;
+
+    const ownedProductIds = teamId
+      ? new Set(
+          (await db('team_products').where('team_id', teamId).select('product_id'))
+            .map(row => row.product_id)
+        )
+      : new Set();
+
     // Get all original entries for this sheet
     const originalEntries = await db('sheet_entries')
       .where('sheet_id', sheetId)
       .orderBy('id');
 
-    // Create initial responses for each entry (only team-modifiable fields)
-    const responses = [];
-    for (const entry of originalEntries) {
-      const responseData = {
+    if (originalEntries.length === 0) {
+      return [];
+    }
+
+    // Build all rows up front and insert in one batch instead of one INSERT
+    // per entry - this now runs eagerly for every team the moment a sheet
+    // is distributed (not lazily whenever a team member first opens it), so
+    // a sheet with many entries/teams would otherwise serialize a lot of
+    // round trips during the upload request itself.
+    const now = new Date();
+    const responseRows = originalEntries.map(entry => {
+      const isOwnedByTeam = entry.product_id != null && ownedProductIds.has(entry.product_id);
+      return {
         team_sheet_id: teamSheetId,
         original_entry_id: entry.id,
         status: entry.status || 'New',
         current_status: entry.current_status || 'New',
-        deployed_in_ke: entry.deployed_in_ke || 'Unknown',
+        deployed_in_ke: isOwnedByTeam ? 'Y' : (entry.deployed_in_ke || 'N'),
         vendor_contact_date: entry.vendor_contact_date,
         patching_est_release_date: entry.patching_est_release_date,
         implementation_date: entry.implementation_date,
@@ -162,18 +189,14 @@ class SheetResponse {
         compensatory_controls_details: entry.compensatory_controls_details,
         estimated_time: entry.estimated_time,
         comments: entry.comments,
-        site: entry.site,
+        sites: JSON.stringify(entry.sites || []),
         updated_by: null, // Will be set when team member actually updates
-        created_at: new Date(),
-        updated_at: new Date()
+        created_at: now,
+        updated_at: now
       };
+    });
 
-      const [result] = await db('sheet_responses')
-        .insert(responseData)
-        .returning('*');
-
-      responses.push(result);
-    }
+    const responses = await db('sheet_responses').insert(responseRows).returning('*');
 
     return responses;
   }

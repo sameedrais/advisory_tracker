@@ -176,7 +176,11 @@ router.get('/filter', auth, async (req, res) => {
         if (req.query.location) {
             filters.location = req.query.location;
         }
-        
+
+        if (req.query.site) {
+            filters.site = req.query.site;
+        }
+
         if (req.query.product_name) {
             filters.product_name = req.query.product_name;
         }
@@ -239,6 +243,23 @@ router.get('/filter', auth, async (req, res) => {
 router.get('/sheet/:sheetId', auth, async (req, res) => {
     try {
         const { sheetId } = req.params;
+
+        // Same team-isolation rule as PUT/DELETE /:id below - without this,
+        // any authenticated user (any team) could read another team's entries
+        // for a sheet just by knowing/guessing its sheetId (IDOR/BOLA).
+        if (req.user.role !== 'admin') {
+            const teamAssignment = await require('../config/db')('team_sheets')
+                .where('sheet_id', sheetId)
+                .where('team_id', req.user.team_id)
+                .first();
+
+            if (!teamAssignment) {
+                return res.status(403).json({
+                    message: 'Access denied. This sheet is not assigned to your team.'
+                });
+            }
+        }
+
         const entries = await SheetEntryService.filterEntries({ sheet_id: sheetId });
         res.json(entries);
     } catch (error) {
@@ -367,12 +388,13 @@ router.delete('/all', auth, async (req, res) => {
         console.log(`Admin ${req.user.username} is deleting all sheet entries`);
         
         const result = await SheetEntryService.deleteAllEntries();
-        
-        console.log(`Successfully deleted ${result.deletedCount} entries`);
-        
+
+        console.log(`Successfully deleted ${result.deletedSheets} sheets (${result.deletedCount} entries)`);
+
         res.json({
-            message: 'All sheet entries deleted successfully',
-            deletedCount: result.deletedCount
+            message: 'All sheets and their entries deleted successfully',
+            deletedCount: result.deletedCount,
+            deletedSheets: result.deletedSheets
         });
     } catch (error) {
         console.error('Error deleting all entries:', error);
@@ -391,21 +413,38 @@ router.delete('/all', auth, async (req, res) => {
 router.delete('/:id', auth, async (req, res) => {
     try {
         const { id } = req.params;
-        
+
         // Validate that the entry exists
         const existingEntries = await SheetEntryService.filterEntries({ id });
         if (existingEntries.length === 0) {
             return res.status(404).json({ message: 'Sheet entry not found' });
         }
-        
+
+        // Team isolation: same check as PUT /:id above - only admins or
+        // users from a team the entry's sheet was actually distributed to
+        // may delete it. This was missing here, so any authenticated user
+        // could delete any entry from any team's sheet by id.
+        if (req.user.role !== 'admin') {
+            const teamAssignment = await require('../config/db')('team_sheets')
+                .where('sheet_id', existingEntries[0].sheet_id)
+                .where('team_id', req.user.team_id)
+                .first();
+
+            if (!teamAssignment) {
+                return res.status(403).json({
+                    message: 'Access denied. This entry is not assigned to your team.'
+                });
+            }
+        }
+
         // Delete the entry
         await SheetEntryService.deleteEntry(id);
         res.json({ message: 'Entry deleted successfully' });
     } catch (error) {
         console.error('Error deleting entry:', error);
-        res.status(500).json({ 
-            message: 'Failed to delete entry', 
-            error: error.message 
+        res.status(500).json({
+            message: 'Failed to delete entry',
+            error: error.message
         });
     }
 });
@@ -424,6 +463,21 @@ router.get('/:id', auth, async (req, res) => {
         }
 
         const entry = await SheetEntryService.getEntryById(parseInt(id));
+
+        // Same team-isolation rule as PUT/DELETE /:id above - without this,
+        // any authenticated user could read the full detail of any other
+        // team's entry just by iterating ids (IDOR/BOLA).
+        if (req.user.role !== 'admin') {
+            const teamAssignment = await require('../config/db')('team_sheets')
+                .where('sheet_id', entry.sheet_id)
+                .where('team_id', req.user.team_id)
+                .first();
+
+            if (!teamAssignment) {
+                return res.status(403).json({ message: 'Access denied. This entry is not assigned to your team.' });
+            }
+        }
+
         res.json({
             message: 'Entry retrieved successfully',
             data: entry

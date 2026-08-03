@@ -29,6 +29,7 @@ class NotificationService {
       const notifications = await db('notifications')
         .where('user_id', userId)
         .where('type', 'patching_reminder') // Only show patching reminder notifications to users
+        .orderByRaw('read_at IS NULL DESC')
         .orderBy('created_at', 'desc')
         .limit(limit);
 
@@ -46,6 +47,7 @@ class NotificationService {
     try {
       const notifications = await db('notifications')
         .where('admin_id', adminId)
+        .orderByRaw('read_at IS NULL DESC')
         .orderBy('created_at', 'desc')
         .limit(limit);
 
@@ -61,30 +63,28 @@ class NotificationService {
 
   static async markAsRead(notificationId, userId) {
     try {
-      // Delete the notification instead of just marking as read
-      // For users, only allow deleting patching_reminder notifications
+      // For users, only allow marking their own patching_reminder notifications read
       await db('notifications')
         .where({ id: notificationId, user_id: userId, type: 'patching_reminder' })
-        .del();
+        .update({ read_at: db.fn.now(), is_read: true });
 
-      console.log(`✅ Notification ${notificationId} deleted (marked as read)`);
+      console.log(`✅ Notification ${notificationId} marked as read`);
     } catch (error) {
-      console.error('❌ Error deleting notification:', error);
+      console.error('❌ Error marking notification as read:', error);
       throw error;
     }
   }
 
   static async markAllAsRead(userId) {
     try {
-      // Delete all unread notifications instead of just marking as read
-      // For users, only delete patching_reminder notifications
+      // For users, only mark their own patching_reminder notifications read
       await db('notifications')
         .where({ user_id: userId, read_at: null, type: 'patching_reminder' })
-        .del();
+        .update({ read_at: db.fn.now(), is_read: true });
 
-      console.log(`✅ All unread patching reminder notifications deleted for user ${userId}`);
+      console.log(`✅ All patching reminder notifications marked as read for user ${userId}`);
     } catch (error) {
-      console.error('❌ Error deleting all notifications:', error);
+      console.error('❌ Error marking all notifications as read:', error);
       throw error;
     }
   }

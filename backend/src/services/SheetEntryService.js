@@ -562,72 +562,61 @@ class SheetEntryService {
     }
   }
   
-  // Get all entries from all sheets with merged response data
+  // Get all entries from all sheets, one row per (entry x team) pair, each
+  // merged with THAT team's own sheet_responses data. Every team gets the
+  // full sheet (see SheetService.getTeamSheetData / distributeToAllTeams),
+  // so a product owned by Distribution and flagged deployed_in_ke='Y' there
+  // must show as 'Y' for Distribution regardless of what Transmission's
+  // separate copy of the same advisory says - collapsing to a single
+  // "whichever team last touched it" row (the old behavior) hid that.
   static async getAllEntries() {
     try {
-      // First get all entries with sheet information
-      const entries = await db('sheet_entries as se')
+      const latestResponse = db('sheet_responses')
+        .distinctOn(['team_sheet_id', 'original_entry_id'])
+        .select(
+          'team_sheet_id',
+          'original_entry_id',
+          'deployed_in_ke',
+          'current_status',
+          'comments',
+          'vendor_contacted',
+          'compensatory_controls_provided',
+          'estimated_time',
+          'sites',
+          'updated_at as response_updated_at'
+        )
+        .orderBy('team_sheet_id', 'asc')
+        .orderBy('original_entry_id', 'asc')
+        .orderBy('updated_at', 'desc');
+
+      const rows = await db('sheet_entries as se')
         .join('sheets as s', 'se.sheet_id', 's.id')
+        .leftJoin('team_sheets as ts', 'ts.sheet_id', 'se.sheet_id')
+        .leftJoin('teams as t', 'ts.team_id', 't.id')
+        .leftJoin(latestResponse.as('lr'), function () {
+          this.on('lr.team_sheet_id', '=', 'ts.id').andOn('lr.original_entry_id', '=', 'se.id');
+        })
         .select(
           'se.*',
           's.title as sheet_title',
           's.month_year as sheet_month',
-          's.file_name as sheet_file'
+          's.file_name as sheet_file',
+          't.id as team_id',
+          't.id as responding_team_id',
+          't.name as team_name',
+          'lr.response_updated_at',
+          db.raw('COALESCE(lr.deployed_in_ke, se.deployed_in_ke) as deployed_in_ke'),
+          db.raw('COALESCE(lr.current_status, se.current_status) as current_status'),
+          db.raw('COALESCE(lr.current_status, se.current_status) as status'),
+          db.raw('COALESCE(lr.comments, se.comments) as comments'),
+          db.raw('COALESCE(lr.vendor_contacted, se.vendor_contacted) as vendor_contacted'),
+          db.raw('COALESCE(lr.compensatory_controls_provided, se.compensatory_controls_provided) as compensatory_controls_provided'),
+          db.raw('COALESCE(lr.estimated_time, se.estimated_time) as estimated_time'),
+          db.raw("COALESCE(lr.sites, se.sites, '[]'::jsonb) as sites")
         )
-        .orderBy(['s.month_year', 'se.id']);
-      
-      // Now merge with response data to get current status
-      const entriesWithResponses = await Promise.all(
-        entries.map(async (entry) => {
-          try {
-            // Get the most recent response for this entry from any team
-            const latestResponse = await db('sheet_responses as sr')
-              .join('team_sheets as ts', 'sr.team_sheet_id', 'ts.id')
-              .join('teams as t', 'ts.team_id', 't.id')
-              .where('sr.original_entry_id', entry.id)
-              .select(
-                'sr.deployed_in_ke',
-                'sr.current_status',
-                'sr.comments',
-                'sr.vendor_contacted',
-                'sr.compensatory_controls_provided',
-                'sr.estimated_time',
-                'sr.site',
-                'sr.updated_at as response_updated_at',
-                'ts.team_id',
-                't.name as team_name'
-              )
-              .orderBy('sr.updated_at', 'desc')
-              .first();
-            
-            // Merge response data with entry data
-            if (latestResponse) {
-              return {
-                ...entry,
-                // Use response data if available, otherwise use original entry data
-                deployed_in_ke: latestResponse.deployed_in_ke || entry.deployed_in_ke,
-                current_status: latestResponse.current_status || entry.current_status,
-                status: latestResponse.current_status || entry.current_status, // Add status field for frontend compatibility
-                comments: latestResponse.comments || entry.comments,
-                vendor_contacted: latestResponse.vendor_contacted || entry.vendor_contacted,
-                compensatory_controls_provided: latestResponse.compensatory_controls_provided || entry.compensatory_controls_provided,
-                estimated_time: latestResponse.estimated_time || entry.estimated_time,
-                site: latestResponse.site || entry.site,
-                response_updated_at: latestResponse.response_updated_at,
-                responding_team_id: latestResponse.team_id,
-                team_name: latestResponse.team_name // Add team name
-              };
-            }
-            
-            return entry;
-          } catch (error) {
-            console.error(`Error merging response data for entry ${entry.id}:`, error);
-            return entry;
-          }
-        })
-      );
-      
-      return entriesWithResponses;
+        .orderBy(['s.month_year', 'se.id', 't.name']);
+
+      return rows;
     } catch (error) {
       throw new Error(`Failed to get all entries: ${error.message}`);
     }
@@ -714,7 +703,9 @@ class SheetEntryService {
             } else if (key === 'compensatory_controls_provided') {
               if (entry.compensatory_controls_provided !== value) return false;
             } else if (key === 'site') {
-              if (!entry.site?.toLowerCase().includes(value.toLowerCase())) return false;
+              const entrySites = Array.isArray(entry.sites) ? entry.sites : [];
+              const matchesSite = entrySites.some(s => s?.toLowerCase().includes(value.toLowerCase()));
+              if (!matchesSite) return false;
             }
           }
         }
@@ -799,7 +790,7 @@ class SheetEntryService {
         'vendor_contacted',
         'compensatory_controls_provided',
         'compensatory_controls_details',
-        'site',
+        'sites',
         'vendor_contact_date',
         'estimated_time',
         'estimated_completion_date',
@@ -811,16 +802,16 @@ class SheetEntryService {
       Object.keys(updateData).forEach(key => {
         if (allowedFields.includes(key)) {
           let value = updateData[key];
-          
+
           // Handle date fields - convert empty strings to null
           const dateFields = [
-            'date', 
-            'patching_est_release_date', 
-            'implementation_date', 
+            'date',
+            'patching_est_release_date',
+            'implementation_date',
             'vendor_contact_date',
             'estimated_completion_date'
           ];
-          
+
           if (dateFields.includes(key)) {
             console.log(`Processing date field ${key}: original value="${value}" (type: ${typeof value})`);
             // Convert empty strings to null for date fields
@@ -831,12 +822,27 @@ class SheetEntryService {
               console.log(`  Keeping value: "${value}"`);
             }
           }
-          
+
+          if (key === 'sites') {
+            // Normalize to a deduped array of trimmed, non-empty site names
+            const rawSites = Array.isArray(value) ? value : (value ? [value] : []);
+            const normalizedSites = [...new Set(
+              rawSites.map(s => String(s).trim()).filter(Boolean)
+            )];
+            value = JSON.stringify(normalizedSites);
+          }
+
           filteredData[key] = value;
         } else {
           console.log(`⚠️  Skipping field '${key}' - not in allowed fields`);
         }
       });
+
+      // Site only applies when the product is deployed in KE - enforce this
+      // server-side too (previously only the frontend cleared it on toggle).
+      if (filteredData.deployed_in_ke === 'N' && filteredData.sites === undefined) {
+        filteredData.sites = JSON.stringify([]);
+      }
 
       // Add updated timestamp
       filteredData.updated_at = new Date();
@@ -960,47 +966,62 @@ class SheetEntryService {
   }
 
   /**
-   * Delete all sheet entries from the database
-   * @returns {Object} Result object with deleted count
+   * Delete all sheets (and everything under them) from the database.
+   * Deleting sheet_entries alone left sheets/team_sheets behind, so admin
+   * dashboard totals (totalSheets) and Team Dashboard sheet counts never
+   * reflected a "delete all" - deleting from `sheets` instead cascades
+   * through team_sheets, sheet_entries, sheet_responses, notifications,
+   * entry_logs and edited_entries_tracking in one statement (all FKs in
+   * that chain are ON DELETE CASCADE), so the whole dataset clears together.
+   * @returns {Object} Result object with deleted counts
    */
   static async deleteAllEntries() {
     try {
-      console.log('Starting to delete all sheet entries');
-      
-      // Get count of entries before deletion
-      const countResult = await db('sheet_entries').count('* as count').first();
-      const totalEntries = parseInt(countResult.count);
-      
-      console.log(`Found ${totalEntries} entries to delete`);
-      
-      // Delete all entries
-      const deletedCount = await db('sheet_entries').del();
-      
-      console.log(`Successfully deleted ${deletedCount} sheet entries`);
-      
-      // Send notification about the deletion
-      await NotificationService.addNotification({
-        type: 'info',
-        title: 'Database Cleanup',
-        message: `All sheet entries (${deletedCount} total) have been deleted from the database`,
-        timestamp: new Date().toISOString()
-      });
-      
+      console.log('Starting to delete all sheets and their entries');
+
+      const totalEntries = parseInt((await db('sheet_entries').count('* as count').first()).count, 10);
+      const totalSheets = parseInt((await db('sheets').count('* as count').first()).count, 10);
+
+      console.log(`Found ${totalSheets} sheets (${totalEntries} entries) to delete`);
+
+      const deletedSheets = await db('sheets').del();
+
+      console.log(`Successfully deleted ${deletedSheets} sheets and ${totalEntries} entries`);
+
+      // Notification is best-effort: it must never turn a successful delete
+      // into a reported failure (NotificationService.addNotification doesn't
+      // exist - createNotification does - so this used to throw here and get
+      // reported to the frontend as "Failed to delete all entries" even
+      // though the rows were already gone).
+      try {
+        await NotificationService.createNotification({
+          type: 'info',
+          title: 'Database Cleanup',
+          message: `All sheets (${deletedSheets}) and their entries (${totalEntries} total) have been deleted from the database`
+        });
+      } catch (notifyError) {
+        console.error('Failed to send delete-all-entries notification:', notifyError.message);
+      }
+
       return {
-        deletedCount,
-        totalEntries
+        deletedCount: totalEntries,
+        deletedSheets,
+        totalEntries,
+        totalSheets
       };
     } catch (error) {
       console.error('Error deleting all entries:', error);
-      
-      // Send error notification
-      await NotificationService.addNotification({
-        type: 'error',
-        title: 'Database Cleanup Failed',
-        message: `Failed to delete all sheet entries: ${error.message}`,
-        timestamp: new Date().toISOString()
-      });
-      
+
+      try {
+        await NotificationService.createNotification({
+          type: 'error',
+          title: 'Database Cleanup Failed',
+          message: `Failed to delete all sheet entries: ${error.message}`
+        });
+      } catch (notifyError) {
+        console.error('Failed to send delete-all-entries-failed notification:', notifyError.message);
+      }
+
       throw new Error('Failed to delete all entries');
     }
   }
@@ -1065,12 +1086,24 @@ class SheetEntryService {
    */
   static async getEntriesByTeam(teamName, filters = {}) {
     try {
-      const operationalTeams = ['generation', 'distribution', 'transmission'];
-      if (!operationalTeams.includes(teamName)) {
-        throw new Error(`Invalid team name. Must be one of: ${operationalTeams.join(', ')}`);
+      if (!teamName || !String(teamName).trim()) {
+        throw new Error('Team name is required');
       }
 
-      let query = db('sheet_entries')
+      const team = await db('teams').whereRaw('LOWER(name) = LOWER(?)', [String(teamName).trim()]).first();
+      if (!team) {
+        throw new Error(`Team not found: ${teamName}`);
+      }
+
+      // Every team gets the full sheet on upload (see
+      // SheetService.getTeamSheetData / SheetService.distributeToAllTeams),
+      // tracked via team_sheets - assigned_team is a legacy column only ever
+      // populated by the old manual per-team-copy distribution path, never
+      // by the current upload flow, so it can't locate "this team's
+      // entries" anymore.
+      let query = db('team_sheets')
+        .where('team_sheets.team_id', team.id)
+        .join('sheet_entries', 'sheet_entries.sheet_id', 'team_sheets.sheet_id')
         .leftJoin('sheets', 'sheet_entries.sheet_id', 'sheets.id')
         .leftJoin('products', 'sheet_entries.product_id', 'products.id')
         .leftJoin('vendors', 'products.vendor_id', 'vendors.id')
@@ -1080,8 +1113,7 @@ class SheetEntryService {
           'sheets.month_year as sheet_month',
           'products.name as product_name_from_db',
           'vendors.name as vendor_name'
-        )
-        .where('sheet_entries.assigned_team', teamName);
+        );
 
       // Apply additional filters
       query = this.applyFilters(query, filters);
@@ -1102,8 +1134,6 @@ class SheetEntryService {
    */
   static async getAllTeamStats() {
     try {
-      const teamStatsArray = [];
-
       // Get all active teams from the teams table
       const teams = await db('teams')
         .where('is_active', true)
@@ -1117,35 +1147,61 @@ class SheetEntryService {
 
       const userCountMap = {};
       userCounts.forEach(row => {
-        userCountMap[row.team_id] = parseInt(row.count) || 0;
+        userCountMap[row.team_id] = parseInt(row.count, 10) || 0;
       });
 
-      for (const team of teams) {
-        const stats = await db('sheet_entries')
-          .select(
-            db.raw('COUNT(*) as total_entries'),
-            db.raw("COUNT(CASE WHEN status = 'Completed' THEN 1 END) as completed"),
-            db.raw("COUNT(CASE WHEN status = 'In Progress' THEN 1 END) as in_progress"),
-            db.raw("COUNT(CASE WHEN status = 'Not Started' THEN 1 END) as not_started"),
-            db.raw("COUNT(CASE WHEN status = 'On Hold' THEN 1 END) as on_hold")
-          )
-          .where('assigned_team', team.name)
-          .first();
+      // Every team gets the full sheet on upload, tracked via team_sheets -
+      // assigned_team is a legacy column the current upload flow never
+      // populates, so total/completed entry counts must come from
+      // team_sheets x sheet_entries instead, using each team's own latest
+      // sheet_responses status where one has been recorded yet.
+      const latestResponse = db('sheet_responses')
+        .distinctOn(['team_sheet_id', 'original_entry_id'])
+        .select('team_sheet_id', 'original_entry_id', 'current_status')
+        .orderBy('team_sheet_id', 'asc')
+        .orderBy('original_entry_id', 'asc')
+        .orderBy('updated_at', 'desc');
 
-        teamStatsArray.push({
+      const rows = await db('team_sheets')
+        .join('sheet_entries', 'sheet_entries.sheet_id', 'team_sheets.sheet_id')
+        .leftJoin(latestResponse.as('latest_response'), function () {
+          this.on('latest_response.team_sheet_id', '=', 'team_sheets.id')
+              .andOn('latest_response.original_entry_id', '=', 'sheet_entries.id');
+        })
+        .select('team_sheets.team_id')
+        .count('* as total_entries')
+        .sum({
+          completed_entries: db.raw(`
+            CASE WHEN LOWER(COALESCE(
+              NULLIF(latest_response.current_status, ''),
+              NULLIF(sheet_entries.current_status, ''),
+              NULLIF(sheet_entries.status, ''),
+              ''
+            )) = 'completed' THEN 1 ELSE 0 END
+          `)
+        })
+        .groupBy('team_sheets.team_id');
+
+      const statsByTeamId = {};
+      rows.forEach(row => { statsByTeamId[row.team_id] = row; });
+
+      const teamStatsArray = teams.map(team => {
+        const stat = statsByTeamId[team.id];
+        const totalEntries = stat ? parseInt(stat.total_entries, 10) || 0 : 0;
+        const completedEntries = stat ? parseInt(stat.completed_entries, 10) || 0 : 0;
+        const pendingEntries = Math.max(totalEntries - completedEntries, 0);
+
+        return {
           team_name: team.name,
           user_count: userCountMap[team.id] || 0,
-          total_entries: parseInt(stats.total_entries) || 0,
-          completed_entries: parseInt(stats.completed) || 0,
-          pending_entries: parseInt(stats.in_progress) + parseInt(stats.not_started) + parseInt(stats.on_hold) || 0,
-          in_progress: parseInt(stats.in_progress) || 0,
-          not_started: parseInt(stats.not_started) || 0,
-          on_hold: parseInt(stats.on_hold) || 0,
-          completion_percentage: stats.total_entries > 0 
-            ? Math.round((stats.completed / stats.total_entries) * 100) 
+          total_entries: totalEntries,
+          completed_entries: completedEntries,
+          pending_entries: pendingEntries,
+          completion_percentage: totalEntries > 0
+            ? Math.round((completedEntries / totalEntries) * 100)
             : 0
-        });
-      }
+        };
+      });
 
       console.log('Retrieved team statistics for all active teams');
       return teamStatsArray;
@@ -1162,15 +1218,18 @@ class SheetEntryService {
    */
   static async getEntriesForAdminMonitoring(filters = {}) {
     try {
-      const operationalTeams = ['generation', 'distribution', 'transmission'];
+      const activeTeams = await db('teams')
+        .where('is_active', true)
+        .select('name');
+
       const teamData = {};
 
-      for (const team of operationalTeams) {
-        const entries = await this.getEntriesByTeam(team, filters);
-        teamData[team] = entries;
+      for (const team of activeTeams) {
+        const entries = await this.getEntriesByTeam(team.name, filters);
+        teamData[team.name] = entries;
       }
 
-      console.log('Retrieved entries for admin monitoring across all teams');
+      console.log('Retrieved entries for admin monitoring across all active teams');
       return teamData;
     } catch (error) {
       console.error('Error getting entries for admin monitoring:', error);

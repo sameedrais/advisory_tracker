@@ -4,6 +4,8 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 require('dotenv').config();
 
+const { apiLimiter } = require('./middlewares/rateLimit');
+
 // Import routes
 const userRoutes = require('./routes/users');
 const userManagementRoutes = require('./routes/userManagement');
@@ -29,10 +31,23 @@ const app = express();
 
 // Middleware
 app.use(helmet());
-app.use(cors());
+// `credentials: true` allows cookie/HTTP-auth to ride along on cross-origin
+// requests from the configured origin - this app authenticates purely via a
+// Bearer token the frontend attaches itself (no cookies/req.cookies
+// anywhere in this codebase, confirmed), so credentialed CORS is unused and
+// only adds attack surface (e.g. if a cookie-based flow is ever added later
+// without revisiting this).
+app.use(cors({
+  origin: process.env.FRONTEND_URL || 'http://localhost:3001'
+}));
 app.use(morgan('combined'));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+// General-purpose rate limit across the whole API as defense-in-depth
+// against scripted abuse/DoS; the stricter authLimiter below layers on top
+// of this specifically for login, which is the actual brute-force target.
+app.use('/api', apiLimiter);
 
 // Routes
 app.use('/api/users', userRoutes);

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import sheetService from '../../services/sheetService';
 import PushToTeamModal from './PushToTeamModal';
+import '../common/PageHeader.css';
 import './TeamSheetSwitcher.css';
 
 const TeamSubmissionsOverview = () => {
@@ -111,13 +112,13 @@ const TeamSubmissionsOverview = () => {
 
   return (
     <div className="team-submissions-overview">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+      <div className="page-header">
         <div>
-          <h2 className="h4 mb-0">
-            <i className="fas fa-chart-bar me-2"></i>
+          <h2 className="page-header-title mb-0">
+            <i className="fas fa-chart-bar page-header-icon"></i>
             Team Submissions Overview
           </h2>
-          <p className="text-muted mb-0">Monitor team progress and view submitted sheets</p>
+          <p className="page-header-subtitle mb-0">Monitor team progress and view submitted sheets</p>
         </div>
       </div>
 
@@ -526,11 +527,6 @@ const TeamSubmissionTable = ({ sheetId, refreshTrigger }) => {
                   <span className={getStatusBadgeClass(status)}>
                     {status.replace('_', ' ').toUpperCase()}
                   </span>
-                </td>
-                <td>
-                  <div className="d-flex align-items-center">
-                    <small>Entries: {responseCount}</small>
-                  </div>
                 </td>
                 <td>
                   <span className="badge bg-primary">{responseCount}</span>

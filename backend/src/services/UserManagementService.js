@@ -128,58 +128,113 @@ class UserManagementService {
     }
   }
   
+  // This endpoint (PUT /api/admin/users/:id) is legitimately for an
+  // admin/manager to change another user's role/team, so unlike
+  // UserService.updateUser (the self-service path), role_id/team_id are
+  // allowed here - but only these specific columns, explicitly, and only
+  // after verifying the referenced role/team actually exists. The previous
+  // `...otherUpdates` spread accepted ANY key in the request body
+  // (including things like `id`, `password_hash`, `created_at`) straight
+  // into the update, and never validated role_id/team_id at all.
   static async updateUser(userId, updates, updatedBy) {
     try {
-      const { password, permissions, ...otherUpdates } = updates;
-      
-      // Prepare user updates
-      const userUpdates = {
-        ...otherUpdates,
-        updated_at: new Date()
-      };
-      
+      const {
+        password, permissions,
+        username, email, first_name, last_name, department,
+        role_id, team_id, is_active
+      } = updates;
+
+      const userUpdates = { updated_at: new Date() };
+      if (username !== undefined) userUpdates.username = username;
+      if (email !== undefined) userUpdates.email = email;
+      if (first_name !== undefined) userUpdates.first_name = first_name;
+      if (last_name !== undefined) userUpdates.last_name = last_name;
+      if (department !== undefined) userUpdates.department = department;
+      if (is_active !== undefined) userUpdates.is_active = is_active;
+
+      if (role_id !== undefined) {
+        const role = await db('roles').where('id', role_id).first();
+        if (!role) {
+          throw new Error('Role not found');
+        }
+        userUpdates.role_id = role_id;
+      }
+
+      if (team_id !== undefined) {
+        if (team_id !== null) {
+          const team = await db('teams').where('id', team_id).first();
+          if (!team) {
+            throw new Error('Team not found');
+          }
+        }
+        userUpdates.team_id = team_id;
+      }
+
       // Hash password if provided
       if (password) {
         userUpdates.password_hash = await bcrypt.hash(password, 10);
       }
-      
+
       // Update user
       await db('users').where('id', userId).update(userUpdates);
-      
+
       // Update permissions if provided
       if (permissions !== undefined) {
-        // Delete existing permissions
-        await db('user_permissions').where('user_id', userId).del();
-        
-        // Insert new permissions
-        if (permissions.length > 0) {
-          const permissionRecords = permissions.map(permission => ({
-            user_id: userId,
-            permission,
-            granted_by: updatedBy,
-            granted_at: new Date()
-          }));
-          
-          await db('user_permissions').insert(permissionRecords);
-        }
+        await this.setUserPermissions(userId, permissions, updatedBy);
       }
-      
+
       // Return updated user
       const updatedUser = await db('users')
         .select('users.id', 'users.username', 'users.email', 'roles.name as role', 'users.is_active', 'users.updated_at')
         .leftJoin('roles', 'users.role_id', 'roles.id')
         .where('users.id', userId)
         .first();
-        
+
       const userPermissions = await db('user_permissions')
         .select('permission')
         .where('user_id', userId);
       updatedUser.permissions = userPermissions.map(p => p.permission);
-      
+
       return updatedUser;
     } catch (error) {
       console.error('Error updating user:', error);
       throw error;
+    }
+  }
+
+  // Shared by updateUser() and updateUserPermissions() - rejects any
+  // permission string that isn't a real row in the `permissions` table.
+  // Without this, `requirePermission('edit_users')`/`requirePermission('anything')`
+  // could be satisfied for an arbitrary user simply by granting that exact
+  // (possibly made-up) string here, since the auth middleware only checks
+  // membership in user_permissions, not that the string is a recognized
+  // permission.
+  static async setUserPermissions(userId, permissions, grantedBy) {
+    if (!Array.isArray(permissions)) {
+      throw new Error('Permissions must be an array');
+    }
+
+    let validPermissionNames = [];
+    if (permissions.length > 0) {
+      const validRows = await db('permissions').whereIn('name', permissions).select('name');
+      validPermissionNames = validRows.map(row => row.name);
+      const invalid = permissions.filter(p => !validPermissionNames.includes(p));
+      if (invalid.length > 0) {
+        throw new Error(`Unknown permission(s): ${invalid.join(', ')}`);
+      }
+    }
+
+    await db('user_permissions').where('user_id', userId).del();
+
+    if (validPermissionNames.length > 0) {
+      const permissionRecords = validPermissionNames.map(permission => ({
+        user_id: userId,
+        permission,
+        granted_by: grantedBy || null,
+        granted_at: new Date()
+      }));
+
+      await db('user_permissions').insert(permissionRecords);
     }
   }
   
@@ -221,23 +276,9 @@ class UserManagementService {
     }
   }
 
-  static async updateUserPermissions(userId, permissions) {
+  static async updateUserPermissions(userId, permissions, grantedBy = null) {
     try {
-      // Delete existing permissions
-      await db('user_permissions').where('user_id', userId).del();
-      
-      // Insert new permissions
-      if (permissions.length > 0) {
-        const permissionRecords = permissions.map(permission => ({
-          user_id: userId,
-          permission,
-          granted_by: 1, // Admin user ID
-          granted_at: new Date()
-        }));
-        
-        await db('user_permissions').insert(permissionRecords);
-      }
-      
+      await this.setUserPermissions(userId, permissions, grantedBy);
       return { success: true, message: 'Permissions updated successfully' };
     } catch (error) {
       console.error('Error updating user permissions:', error);
@@ -289,21 +330,14 @@ class UserManagementService {
   
   static async getAvailablePermissions() {
     try {
-      // Return predefined permissions
-      return [
-        'create_users',
-        'edit_users', 
-        'delete_users',
-        'view_users',
-        'upload_files',
-        'edit_entries',
-        'delete_entries',
-        'view_entries',
-        'manage_vendors',
-        'manage_products',
-        'view_reports',
-        'system_admin'
-      ];
+      // Previously returned a hardcoded list (edit_users, view_users,
+      // system_admin, ...) that didn't match any row in the `permissions`
+      // table - none of those strings actually correspond to what
+      // requirePermission() checks. Selecting from the real table means
+      // whatever the admin UI offers to grant is guaranteed to be a
+      // permission that's actually defined and meaningful.
+      const permissions = await db('permissions').select('name').orderBy('name');
+      return permissions.map(p => p.name);
     } catch (error) {
       console.error('Error fetching permissions:', error);
       throw error;

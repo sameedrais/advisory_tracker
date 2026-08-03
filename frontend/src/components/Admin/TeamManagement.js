@@ -3,26 +3,26 @@ import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import apiClient from '../../services/api';
 import TeamProductsModal from './TeamProductsModal';
+import TeamMembersModal from './TeamMembersModal';
+import LoadingSpinner from '../common/LoadingSpinner';
+import EmptyState from '../common/EmptyState';
+import PageHeader from '../common/PageHeader';
 import './TeamManagement.css';
 
 const TeamManagement = () => {
   const [teamStats, setTeamStats] = useState([]);
   const [realTeams, setRealTeams] = useState([]);
-  const [teamEntries, setTeamEntries] = useState({});
-  const [selectedTeam, setSelectedTeam] = useState('');
   const [users, setUsers] = useState([]);
-  const [sheets, setSheets] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [distributionLoading, setDistributionLoading] = useState(false);
   const [showUserAssignment, setShowUserAssignment] = useState(false);
   const [selectedUser, setSelectedUser] = useState('');
   const [newTeam, setNewTeam] = useState('');
   const [productsModalTeam, setProductsModalTeam] = useState(null);
+  const [membersModalTeam, setMembersModalTeam] = useState(null);
 
   useEffect(() => {
     fetchTeamData();
     fetchUsers();
-    fetchSheets();
   }, []);
 
   const [activeTeams, setActiveTeams] = useState([]);
@@ -37,18 +37,14 @@ const TeamManagement = () => {
       const teams = Array.isArray(teamsResponse.data) ? teamsResponse.data : [];
       setRealTeams(teams);
 
-      // Fetch team statistics (aggregated from sheet_entries.assigned_team)
+      // Fetch team statistics (total/completed/pending entries, sourced
+      // from team_sheets + sheet_responses - see SheetEntryService.getAllTeamStats)
       const statsResponse = await apiClient.get('/admin/teams/stats');
       const stats = Array.isArray(statsResponse.data) ? statsResponse.data : [];
       setTeamStats(stats);
 
       // Set operational teams dynamically from the real team list
-      setActiveTeams(teams.map(t => t.name));
-
-      // Fetch team entries for monitoring
-      const entriesResponse = await apiClient.get('/admin/teams/monitoring');
-      // Ensure teamEntries is always an object
-      setTeamEntries(entriesResponse.data || {});
+      setActiveTeams(teams.map(t => String(t.name).trim()));
 
     } catch (error) {
       console.error('Error fetching team data:', error);
@@ -56,7 +52,6 @@ const TeamManagement = () => {
       // Set default empty values on error
       setRealTeams([]);
       setTeamStats([]);
-      setTeamEntries({});
     } finally {
       setLoading(false);
     }
@@ -69,36 +64,6 @@ const TeamManagement = () => {
     } catch (error) {
       console.error('Error fetching users:', error);
       toast.error('Failed to fetch users');
-    }
-  };
-
-  const fetchSheets = async () => {
-    try {
-      const response = await apiClient.get('/sheets');
-      setSheets(response.data);
-    } catch (error) {
-      console.error('Error fetching sheets:', error);
-      // Don't show error toast for permission issues, just log it
-      if (error.response?.status === 403) {
-        console.log('Sheets access restricted - user may not have read_sheets permission');
-        setSheets([]); // Set empty array to show fallback message
-      } else {
-        toast.error('Failed to fetch sheets');
-      }
-    }
-  };
-
-  const distributeSheetToTeams = async (sheetId) => {
-    try {
-      setDistributionLoading(true);
-      await apiClient.post(`/admin/sheets/${sheetId}/distribute-to-teams`);
-      toast.success('Sheet distributed to all teams successfully!');
-      await fetchTeamData(); // Refresh data
-    } catch (error) {
-      console.error('Error distributing sheet:', error);
-      toast.error('Failed to distribute sheet to teams');
-    } finally {
-      setDistributionLoading(false);
     }
   };
 
@@ -121,40 +86,58 @@ const TeamManagement = () => {
     }
   };
 
-  const getTeamColor = (teamName) => {
-    const colors = ['#007bff', '#28a745', '#ffc107', '#dc3545', '#6c757d', '#17a2b8'];
-    const index = teamName.length % colors.length;
-    return colors[index];
+  const getTeamColor = (teamId) => {
+    // Keyed by team.id (unique) rather than name length - several real team
+    // names are the same length (Distribution/Transmission both 12,
+    // Generation/Networking both 10), which collided on the same color.
+    const colors = ['#007bff', '#28a745', '#ffc107', '#dc3545', '#6c757d', '#17a2b8', '#6f42c1'];
+    return colors[teamId % colors.length];
+  };
+
+  // Team lead is just the team's member whose role is 'team_lead' (seeded
+  // role, see backend/seeds/001_default_roles_permissions.js) - no separate
+  // "lead" field/endpoint exists, so this is derived from the same /admin/users
+  // list already loaded for assignment, rather than fetched again per team.
+  const getTeamMembers = (teamName) => {
+    // Matches the trimming the old team-list-derived filter used
+    // (see activeTeams above) - team.name isn't guaranteed whitespace-clean.
+    const normalizedName = String(teamName || '').trim();
+    const members = Array.isArray(users) ? users.filter(user => user.team === normalizedName) : [];
+    const lead = members.find(user => user.role === 'team_lead') || null;
+    return { members, lead };
   };
 
   if (loading) {
     return (
       <div className="team-management-loading">
-        <div className="loading-spinner"></div>
-        <p>Loading team data...</p>
+        <LoadingSpinner label="Loading team data..." size="lg" />
       </div>
     );
   }
 
   return (
     <div className="team-management">
-      <div className="team-management-header">
-        <h2>Team Management Dashboard</h2>
-        <div className="header-actions">
-          <button 
-            className="btn btn-primary"
-            onClick={() => setShowUserAssignment(!showUserAssignment)}
-          >
-            Assign Users to Teams
-          </button>
-          <button 
-            className="btn btn-secondary"
-            onClick={fetchTeamData}
-          >
-            Refresh Data
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        icon="fas fa-sitemap"
+        title="Team Management Dashboard"
+        subtitle="Assign users to teams and manage each team's product/vendor visibility"
+        actions={(
+          <>
+            <button
+              className="btn btn-primary"
+              onClick={() => setShowUserAssignment(!showUserAssignment)}
+            >
+              Assign Users to Teams
+            </button>
+            <button
+              className="btn btn-secondary"
+              onClick={fetchTeamData}
+            >
+              Refresh Data
+            </button>
+          </>
+        )}
+      />
 
       {/* User Assignment Panel */}
       {showUserAssignment && (
@@ -180,7 +163,7 @@ const TeamManagement = () => {
             >
               <option value="">Select Team</option>
               {activeTeams.map(team => (
-                <option key={team} value={team.toLowerCase()}>
+                <option key={team} value={team}>
                   {team.charAt(0).toUpperCase() + team.slice(1)} Team
                 </option>
               ))}
@@ -206,17 +189,36 @@ const TeamManagement = () => {
             const totalEntries = stat.total_entries || 0;
             const completedEntries = stat.completed_entries || 0;
             const pendingEntries = stat.pending_entries || 0;
+            const { members: teamMembers, lead: teamLead } = getTeamMembers(team.name);
 
             return (
               <div key={team.id} className="team-stat-card">
                 <div
                   className="team-header"
-                  style={{ borderTopColor: getTeamColor(team.name) }}
+                  style={{ borderTopColor: getTeamColor(team.id) }}
                 >
                   <h3>{team.name} Team</h3>
-                  <div className="team-badge" style={{ backgroundColor: getTeamColor(team.name) }}>
-                    {stat.user_count || 0} users
+                  <div className="team-badge" style={{ backgroundColor: getTeamColor(team.id) }}>
+                    {teamMembers.length} users
                   </div>
+                </div>
+
+                <div className="team-lead-row">
+                  {teamLead ? (
+                    <>
+                      <span className="team-lead-avatar">
+                        {`${(teamLead.first_name || '').charAt(0)}${(teamLead.last_name || '').charAt(0)}`.toUpperCase()}
+                      </span>
+                      <div className="team-lead-info">
+                        <span className="team-lead-name">{teamLead.first_name} {teamLead.last_name}</span>
+                        <span className="team-lead-tag">Team Lead</span>
+                      </div>
+                    </>
+                  ) : (
+                    <span className="team-lead-empty">
+                      <i className="fas fa-user-slash"></i> No team lead assigned
+                    </span>
+                  )}
                 </div>
 
                 <div className="stat-row">
@@ -240,18 +242,20 @@ const TeamManagement = () => {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    className="btn btn-outline"
-                    onClick={() => setSelectedTeam(selectedTeam === team.name ? '' : team.name)}
-                  >
-                    {selectedTeam === team.name ? 'Hide Details' : 'View Details'}
-                  </button>
+                <div className="team-card-actions">
                   <button
                     className="btn btn-outline"
                     onClick={() => setProductsModalTeam(team)}
                   >
+                    <i className="fas fa-boxes"></i>
                     Manage Products
+                  </button>
+                  <button
+                    className="btn btn-outline"
+                    onClick={() => setMembersModalTeam(team)}
+                  >
+                    <i className="fas fa-users"></i>
+                    View Members ({teamMembers.length})
                   </button>
                 </div>
               </div>
@@ -259,10 +263,11 @@ const TeamManagement = () => {
           })
         ) : (
           <div className="no-team-stats">
-            <p className="text-muted">
-              <i className="fas fa-info-circle me-2"></i>
-              No teams available. Team data may still be loading or there might be an issue with the API.
-            </p>
+            <EmptyState
+              icon="fas fa-info-circle"
+              title="No teams available"
+              message="Team data may still be loading, or there might be an issue reaching the API."
+            />
           </div>
         )}
       </div>
@@ -275,110 +280,13 @@ const TeamManagement = () => {
         />
       )}
 
-      {/* Sheet Distribution Section */}
-      <div className="sheet-distribution-section">
-        <h3>Distribute Sheets to Teams</h3>
-        <div className="distribution-info">
-          <p>Select a sheet to distribute to all three operational teams. This will create copies for each team to work on independently.</p>
-        </div>
-        <div className="sheets-grid">
-          {sheets.length > 0 ? (
-            sheets.map(sheet => (
-              <div key={sheet.id} className="sheet-card">
-                <div className="sheet-info">
-                  <h4>{sheet.title}</h4>
-                  <p>Uploaded: {sheet.created_at ? new Date(sheet.created_at).toLocaleDateString() : 'Unknown'}</p>
-                  <p>Entries: {sheet.entry_count || 0}</p>
-                </div>
-                <button 
-                  className="btn btn-primary"
-                  onClick={() => distributeSheetToTeams(sheet.id)}
-                  disabled={distributionLoading}
-                >
-                  {distributionLoading ? 'Distributing...' : 'Distribute to Teams'}
-                </button>
-              </div>
-            ))
-          ) : (
-            <div className="no-sheets-message">
-              <p className="text-muted">
-                <i className="fas fa-info-circle me-2"></i>
-                {sheets.length === 0 && !loading ? 
-                  'No sheets available for distribution. This may be due to permission restrictions or no sheets have been uploaded yet.' :
-                  'No sheets available for distribution. Upload sheets from the Upload page first.'
-                }
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Team Details Section */}
-      {selectedTeam && teamEntries && teamEntries[selectedTeam] && Array.isArray(teamEntries[selectedTeam]) && (
-        <div className="team-details-section">
-          <h3>{selectedTeam.charAt(0).toUpperCase() + selectedTeam.slice(1)} Team - Entry Details</h3>
-          <div className="entries-table-container">
-            <table className="entries-table">
-              <thead>
-                <tr>
-                  <th>Product Name</th>
-                  <th>Vendor</th>
-                  <th>Status</th>
-                  <th>Assigned User</th>
-                  <th>Last Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teamEntries[selectedTeam] && Array.isArray(teamEntries[selectedTeam]) && teamEntries[selectedTeam].slice(0, 10).map(entry => (
-                  <tr key={entry.id}>
-                    <td>{entry.product_name || 'N/A'}</td>
-                    <td>{entry.vendor_name || 'N/A'}</td>
-                    <td>
-                      <span className={`status-badge status-${entry.status || 'unknown'}`}>
-                        {entry.status || 'Unknown'}
-                      </span>
-                    </td>
-                    <td>{entry.assigned_user_name || 'Unassigned'}</td>
-                    <td>{entry.updated_at ? new Date(entry.updated_at).toLocaleDateString() : 'Unknown'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {teamEntries[selectedTeam] && Array.isArray(teamEntries[selectedTeam]) && teamEntries[selectedTeam].length > 10 && (
-              <div className="table-footer">
-                <p>Showing 10 of {teamEntries[selectedTeam].length} entries</p>
-              </div>
-            )}
-          </div>
-        </div>
+      {membersModalTeam && (
+        <TeamMembersModal
+          team={membersModalTeam}
+          members={getTeamMembers(membersModalTeam.name).members}
+          onClose={() => setMembersModalTeam(null)}
+        />
       )}
-
-      {/* Team Users Section */}
-      <div className="team-users-section">
-        <h3>Team Members</h3>
-        <div className="teams-grid">
-          {activeTeams.map(teamName => {
-            const teamUsers = Array.isArray(users) ? users.filter(user => user.team === teamName) : [];
-            return (
-              <div key={teamName} className="team-users-card">
-                <h4>{teamName.charAt(0).toUpperCase() + teamName.slice(1)} Team</h4>
-                <div className="users-list">
-                  {teamUsers.length > 0 ? (
-                    teamUsers.map(user => (
-                      <div key={user.id} className="user-item">
-                        <span className="user-name">{user.first_name} {user.last_name}</span>
-                        <span className="user-role">{user.role}</span>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="no-users">No users assigned to this team</p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 };

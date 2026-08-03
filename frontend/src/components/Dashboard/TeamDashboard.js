@@ -1,19 +1,56 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
-import UserNotificationPanel from './UserNotificationPanel';
 import DashboardBulletin from './DashboardBulletin';
+import './TeamDashboard.css';
+
+const STATUS_META = {
+  completed: { label: 'Completed', tone: 'completed', icon: 'fa-check-circle' },
+  in_progress: { label: 'In Progress', tone: 'in_progress', icon: 'fa-spinner' },
+  assigned: { label: 'Pending', tone: 'pending', icon: 'fa-hourglass-half' }
+};
+
+const TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'assigned', label: 'Pending' },
+  { key: 'in_progress', label: 'In Progress' },
+  { key: 'completed', label: 'Completed' }
+];
+
+const getGreeting = () => {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+};
+
+const formatDate = (value) => {
+  if (!value) return null;
+  return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+// Sheet titles are consistently generated as "... - {Year}-{MonthName}"
+// (see SheetUpload) - reading the month/year from there instead of
+// `month_year` avoids a UTC-vs-local-timezone off-by-one-month display bug,
+// since month_year is stored as a UTC midnight-ish timestamp for whichever
+// timezone uploaded it.
+const parseSheetMonthYear = (sheet) => {
+  const match = sheet.title && sheet.title.match(/(\d{4})-(\w+)/);
+  if (match) {
+    return { year: match[1], month: match[2].slice(0, 3) };
+  }
+  if (sheet.month_year) {
+    const d = new Date(sheet.month_year);
+    return { year: String(d.getFullYear()), month: d.toLocaleDateString(undefined, { month: 'short' }) };
+  }
+  return { year: '', month: '—' };
+};
 
 const TeamDashboard = ({ user }) => {
   const [teamSheets, setTeamSheets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [stats, setStats] = useState({
-    totalAssigned: 0,
-    completed: 0,
-    inProgress: 0,
-    pending: 0
-  });
+  const [activeTab, setActiveTab] = useState('all');
 
   useEffect(() => {
     loadTeamData();
@@ -22,24 +59,8 @@ const TeamDashboard = ({ user }) => {
   const loadTeamData = async () => {
     try {
       setLoading(true);
-      
-      // Load team sheets
       const sheets = await sheetService.getMyTeamSheets();
-      // console.log('sheets', sheets); 
       setTeamSheets(sheets);
-      
-      // Calculate stats
-      const completed = sheets.filter(s => s.assignment_status === 'completed').length;
-      const inProgress = sheets.filter(s => s.assignment_status === 'in_progress').length;
-      const pending = sheets.filter(s => s.assignment_status === 'pending').length;
-      
-      setStats({
-        totalAssigned: sheets.length,
-        completed,
-        inProgress,
-        pending
-      });
-      
     } catch (err) {
       setError(err.message || 'Failed to load team data');
     } finally {
@@ -47,272 +68,224 @@ const TeamDashboard = ({ user }) => {
     }
   };
 
-  const getStatusBadge = (status) => {
-    switch (status) {
-      case 'completed':
-        return 'bg-success';
-      case 'in_progress':
-        return 'bg-warning text-dark';
-      case 'pending':
-        return 'bg-secondary';
-      default:
-        return 'bg-secondary';
-    }
-  };
+  // team_sheets.status is only ever 'assigned', 'in_progress' or 'completed'
+  // (never 'pending') - the 'assigned' key below is what the tabs/counts
+  // filter on; it's just labeled "Pending" for the team member reading it.
+  const stats = useMemo(() => {
+    const completed = teamSheets.filter(s => s.assignment_status === 'completed').length;
+    const inProgress = teamSheets.filter(s => s.assignment_status === 'in_progress').length;
+    const pending = teamSheets.filter(s => s.assignment_status === 'assigned').length;
+    return { totalAssigned: teamSheets.length, completed, inProgress, pending };
+  }, [teamSheets]);
 
-  const getStatusText = (status) => {
-    switch (status) {
-      case 'completed':
-        return 'Completed';
-      case 'in_progress':
-        return 'In Progress';
-      case 'pending':
-        return 'Pending';
-      default:
-        return 'Unknown';
-    }
-  };
+  const completionPct = stats.totalAssigned > 0
+    ? Math.round((stats.completed / stats.totalAssigned) * 100)
+    : 0;
+
+  const summaryLine = useMemo(() => {
+    if (stats.totalAssigned === 0) return "You don't have any sheets assigned yet.";
+    if (stats.pending > 0) return `You have ${stats.pending} sheet${stats.pending === 1 ? '' : 's'} waiting to be started.`;
+    if (stats.inProgress > 0) return `You have ${stats.inProgress} sheet${stats.inProgress === 1 ? '' : 's'} in progress.`;
+    return "You're all caught up — nice work!";
+  }, [stats]);
+
+  const visibleSheets = useMemo(() => {
+    const sorted = [...teamSheets].sort((a, b) => new Date(b.assigned_at) - new Date(a.assigned_at));
+    if (activeTab === 'all') return sorted;
+    return sorted.filter(s => s.assignment_status === activeTab);
+  }, [teamSheets, activeTab]);
+
+  const firstName = user?.first_name || user?.username || user?.email?.split('@')[0] || 'there';
 
   if (loading) {
     return (
-      <div className="min-vh-100 d-flex align-items-center justify-content-center" style={{ background: 'linear-gradient(135deg, #28a745 0%, #17a2b8 100%)' }}>
-        <div className="text-center text-white">
-          <div className="spinner-border mb-3" role="status" style={{ width: '3rem', height: '3rem' }}>
-            <span className="visually-hidden">Loading...</span>
+      <div className="team-dashboard">
+        <div className="team-skeleton-hero" />
+        <div className="team-skeleton-rail" />
+        <div className="team-main-grid">
+          <div className="team-skeleton-panel" />
+          <div className="team-skeleton-side">
+            <div className="team-skeleton-panel" />
+            <div className="team-skeleton-panel team-skeleton-panel-sm" />
           </div>
-          <h5>Loading Your Dashboard...</h5>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-vh-100" style={{ background: 'linear-gradient(135deg, #28a745 0%, #17a2b8 100%)' }}>
-      {/* Header Section */}
-      <div className="container-fluid p-4">
-        <div className="row">
-          <div className="col-12">
-            <div className="card border-0 shadow-lg" style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)' }}>
-              <div className="card-body p-4">
-                <div className="d-flex justify-content-between align-items-center">
-                  <div>
-                    <h1 className="h2 mb-1 fw-bold text-dark">
-                      <i className="fas fa-users text-success me-3"></i>
-                      Team Dashboard
-                    </h1>
-                    <p className="text-muted mb-0 fs-5">
-                      Welcome, <span className="fw-semibold text-success">{user?.name || user?.email}</span>
-                      {user?.team?.name && (
-                        <span className="ms-2">
-                          <i className="fas fa-users text-info me-1"></i>
-                          {user.team.name} Team
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <div className="d-flex gap-3 align-items-center">
-                    <UserNotificationPanel />
-                    <Link to="/my-sheets" className="btn btn-success btn-lg shadow-sm px-4">
-                      <i className="fas fa-clipboard-list me-2"></i>My Sheets
+    <div className="team-dashboard">
+      {error && (
+        <div className="alert alert-danger mb-4">
+          <i className="fas fa-exclamation-triangle me-2"></i>
+          {error}
+        </div>
+      )}
+
+      {/* Hero */}
+      <section className="team-hero">
+        <div className="team-hero-main">
+          <span className="team-hero-eyebrow">
+            <i className="fas fa-users"></i> Team Dashboard
+          </span>
+          <h1 className="team-hero-title">{getGreeting()}, {firstName}</h1>
+          <p className="team-hero-subtitle">{summaryLine}</p>
+
+          <div className="team-hero-progress">
+            <div className="team-hero-progress-track">
+              <div className="team-hero-progress-fill" style={{ width: `${completionPct}%` }}></div>
+            </div>
+            <span className="team-hero-progress-label">
+              {completionPct}% complete &middot; {stats.completed}/{stats.totalAssigned} sheets
+            </span>
+          </div>
+        </div>
+
+        <div className="team-hero-actions">
+          <Link to="/my-sheets" className="btn btn-primary btn-lg">
+            <i className="fas fa-clipboard-list me-2"></i>My Sheets
+          </Link>
+          <Link to="/news-board" className="btn btn-outline-secondary">
+            <i className="fas fa-newspaper me-2"></i>News Board
+          </Link>
+        </div>
+      </section>
+
+      {/* Stat rail */}
+      <div className="team-stat-rail">
+        <div className="team-stat">
+          <span className="team-stat-icon tone-neutral"><i className="fas fa-clipboard-list"></i></span>
+          <div className="team-stat-body">
+            <strong>{stats.totalAssigned}</strong>
+            <span>Total Assigned</span>
+          </div>
+        </div>
+        <div className="team-stat">
+          <span className="team-stat-icon tone-completed"><i className="fas fa-check-circle"></i></span>
+          <div className="team-stat-body">
+            <strong>{stats.completed}</strong>
+            <span>Completed</span>
+          </div>
+        </div>
+        <div className="team-stat">
+          <span className="team-stat-icon tone-in_progress"><i className="fas fa-spinner"></i></span>
+          <div className="team-stat-body">
+            <strong>{stats.inProgress}</strong>
+            <span>In Progress</span>
+          </div>
+        </div>
+        <div className="team-stat">
+          <span className="team-stat-icon tone-pending"><i className="fas fa-hourglass-half"></i></span>
+          <div className="team-stat-body">
+            <strong>{stats.pending}</strong>
+            <span>Pending</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Main grid */}
+      <div className="team-main-grid">
+        <div className="team-sheets-panel">
+          <div className="team-panel-header">
+            <h2>Your Sheets</h2>
+            <Link to="/my-sheets" className="team-panel-link">
+              View all <i className="fas fa-arrow-right ms-1"></i>
+            </Link>
+          </div>
+
+          <div className="team-tabs" role="tablist">
+            {TABS.map(tab => {
+              const count = tab.key === 'all' ? stats.totalAssigned
+                : tab.key === 'assigned' ? stats.pending
+                : tab.key === 'in_progress' ? stats.inProgress
+                : stats.completed;
+              return (
+                <button
+                  key={tab.key}
+                  role="tab"
+                  aria-selected={activeTab === tab.key}
+                  className={`team-tab ${activeTab === tab.key ? 'active' : ''}`}
+                  onClick={() => setActiveTab(tab.key)}
+                >
+                  {tab.label} <span className="team-tab-count">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="team-sheets-list">
+            {visibleSheets.length > 0 ? (
+              visibleSheets.map((sheet) => {
+                const meta = STATUS_META[sheet.assignment_status] || STATUS_META.assigned;
+                const { month, year } = parseSheetMonthYear(sheet);
+                return (
+                  <div key={sheet.id} className={`team-sheet-row tone-${meta.tone}`}>
+                    <div className="team-sheet-month">
+                      <span className="team-sheet-month-label">{month}</span>
+                      <span className="team-sheet-year">{year}</span>
+                    </div>
+
+                    <div className="team-sheet-main">
+                      <h5>{sheet.title || 'Untitled Sheet'}</h5>
+                      <div className="team-sheet-meta">
+                        <span><i className="fas fa-calendar-plus"></i> Assigned {formatDate(sheet.assigned_at)}</span>
+                        {sheet.started_at && (
+                          <span><i className="fas fa-play"></i> Started {formatDate(sheet.started_at)}</span>
+                        )}
+                        {sheet.completed_at && (
+                          <span><i className="fas fa-flag-checkered"></i> Completed {formatDate(sheet.completed_at)}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <span className={`team-status-pill tone-${meta.tone}`}>
+                      <i className={`fas ${meta.icon}`}></i> {meta.label}
+                    </span>
+
+                    <Link to={`/team-sheets/${sheet.id}/edit`} className="btn btn-sm btn-primary team-sheet-action">
+                      {sheet.assignment_status === 'completed' ? 'View' : 'Work On'}
                     </Link>
                   </div>
-                </div>
+                );
+              })
+            ) : (
+              <div className="team-empty-state">
+                <i className="fas fa-inbox"></i>
+                <p>
+                  {stats.totalAssigned === 0
+                    ? 'No sheets assigned to your team yet'
+                    : `No ${TABS.find(t => t.key === activeTab)?.label.toLowerCase()} sheets right now`}
+                </p>
               </div>
-            </div>
+            )}
           </div>
         </div>
-      </div>
 
-      {/* Statistics Cards */}
-      <div className="container-fluid px-4 pb-4">
-        <div className="row g-4">
-          <div className="col-xl-3 col-md-6">
-            <div className="card border-0 h-100 shadow-lg" style={{ background: 'linear-gradient(135deg, #17a2b8 0%, #28a745 100%)' }}>
-              <div className="card-body text-white d-flex align-items-center p-4">
-                <div className="me-3">
-                  <i className="fas fa-clipboard-list fa-2x opacity-75"></i>
-                </div>
-                <div>
-                  <h6 className="card-title text-white-50 mb-1">Total Assigned</h6>
-                  <h2 className="mb-0 fw-bold">{stats.totalAssigned}</h2>
-                  <small className="text-white-50">Sheets assigned to you</small>
-                </div>
-              </div>
-            </div>
-          </div>
+        <aside className="team-side-rail">
+          <DashboardBulletin />
 
-          <div className="col-xl-3 col-md-6">
-            <div className="card border-0 h-100 shadow-lg" style={{ background: 'linear-gradient(135deg, #28a745 0%, #20c997 100%)' }}>
-              <div className="card-body text-white d-flex align-items-center p-4">
-                <div className="me-3">
-                  <i className="fas fa-check-circle fa-2x opacity-75"></i>
-                </div>
-                <div>
-                  <h6 className="card-title text-white-50 mb-1">Completed</h6>
-                  <h2 className="mb-0 fw-bold">{stats.completed}</h2>
-                  <small className="text-white-50">Finished sheets</small>
-                </div>
-              </div>
-            </div>
+          <div className="quick-links-panel">
+            <h3>Quick Links</h3>
+            <nav className="quick-links-list">
+              <Link to="/my-sheets" className="quick-link-item">
+                <span className="quick-link-icon"><i className="fas fa-clipboard-list"></i></span>
+                <span className="quick-link-text">
+                  My Sheets
+                  <small>View and update assigned sheets</small>
+                </span>
+                <i className="fas fa-chevron-right quick-link-chevron"></i>
+              </Link>
+              <Link to="/news-board" className="quick-link-item">
+                <span className="quick-link-icon"><i className="fas fa-newspaper"></i></span>
+                <span className="quick-link-text">
+                  News Board
+                  <small>Latest advisories &amp; bulletins</small>
+                </span>
+                <i className="fas fa-chevron-right quick-link-chevron"></i>
+              </Link>
+            </nav>
           </div>
-
-          <div className="col-xl-3 col-md-6">
-            <div className="card border-0 h-100 shadow-lg" style={{ background: 'linear-gradient(135deg, #fd7e14 0%, #ff8c00 100%)' }}>
-              <div className="card-body text-white d-flex align-items-center p-4">
-                <div className="me-3">
-                  <i className="fas fa-clock fa-2x opacity-75"></i>
-                </div>
-                <div>
-                  <h6 className="card-title text-white-50 mb-1">In Progress</h6>
-                  <h2 className="mb-0 fw-bold">{stats.inProgress}</h2>
-                  <small className="text-white-50">Currently working</small>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="col-xl-3 col-md-6">
-            <div className="card border-0 h-100 shadow-lg" style={{ background: 'linear-gradient(135deg, #6c757d 0%, #495057 100%)' }}>
-              <div className="card-body text-white d-flex align-items-center p-4">
-                <div className="me-3">
-                  <i className="fas fa-hourglass-half fa-2x opacity-75"></i>
-                </div>
-                <div>
-                  <h6 className="card-title text-white-50 mb-1">Pending</h6>
-                  <h2 className="mb-0 fw-bold">{stats.pending}</h2>
-                  <small className="text-white-50">Awaiting action</small>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Sheets Section */}
-      <div className="container-fluid px-4 pb-4">
-        <div className="row">
-          <div className="col-12">
-            <div className="card border-0 shadow-lg" style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)' }}>
-              <div className="card-header bg-transparent border-0 p-4">
-                <div className="d-flex justify-content-between align-items-center">
-                  <h4 className="mb-0 fw-bold text-dark">
-                    <i className="fas fa-list-alt text-success me-2"></i>
-                    Recent Sheets
-                  </h4>
-                  <Link to="/my-sheets" className="btn btn-outline-success">
-                    View All Sheets
-                  </Link>
-                </div>
-              </div>
-              <div className="card-body p-4">
-                {teamSheets.length > 0 ? (
-                  <div className="row g-4">
-                    {teamSheets.slice(0, 6).map((sheet) => (
-                      <div key={sheet.id} className="col-lg-6 col-xl-4">
-                        <div className="card border-0 shadow-sm h-100" style={{ transition: 'transform 0.2s ease-in-out' }}
-                             onMouseEnter={(e) => e.currentTarget.style.transform = 'translateY(-5px)'}
-                             onMouseLeave={(e) => e.currentTarget.style.transform = 'translateY(0)'}>
-                          <div className="card-body p-4">
-                            <div className="d-flex justify-content-between align-items-start mb-3">
-                              <h6 className="card-title fw-bold text-dark mb-0" style={{ fontSize: '1rem' }}>
-                                {sheet.title || 'Untitled Sheet'}
-                              </h6>
-                              <span className={`badge ${getStatusBadge(sheet.assignment_status)}`}>
-                                {getStatusText(sheet.assignment_status)}
-                              </span>
-                            </div>
-                            
-                            <div className="mb-3">
-                              <small className="text-muted">
-                                <i className="fas fa-calendar-alt me-1"></i>
-                                Assigned: {new Date(sheet.assigned_at).toLocaleDateString()}
-                              </small>
-                            </div>
-
-                            <div className="d-flex justify-content-between align-items-center">
-                              <Link 
-                                to={`/team-sheets/${sheet.id}`} 
-                                className="btn btn-success btn-sm"
-                              >
-                                <i className="fas fa-edit me-1"></i>
-                                {sheet.assignment_status === 'completed' ? 'View' : 'Work On'}
-                              </Link>
-                              
-                              {sheet.assignment_status === 'completed' && (
-                                <Link 
-                                  to={`/team-sheets/${sheet.sheet_id}?update=true`} 
-                                  className="btn btn-outline-warning btn-sm"
-                                >
-                                  <i className="fas fa-edit me-1"></i>
-                                  Update
-                                </Link>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-5">
-                    <i className="fas fa-inbox fa-3x text-muted mb-3"></i>
-                    <h5 className="text-muted">No Sheets Assigned</h5>
-                    <p className="text-muted">You don't have any sheets assigned to your team yet.</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Quick Actions and Bulletins Section */}
-      <div className="container-fluid px-4 pb-4">
-        <div className="row g-4">
-          <div className="col-xl-8">
-            <div className="card border-0 shadow-lg h-100" style={{ background: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)' }}>
-              <div className="card-header bg-transparent border-0 p-4">
-                <h4 className="mb-0 fw-bold text-dark">
-                  <i className="fas fa-bolt text-success me-2"></i>
-                  Quick Actions
-                </h4>
-              </div>
-              <div className="card-body p-4">
-                <div className="row g-4">
-                  <div className="col-md-6">
-                    <div className="text-center p-4">
-                      <div className="bg-success bg-opacity-10 rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '80px', height: '80px' }}>
-                        <i className="fas fa-clipboard-list fa-2x text-success"></i>
-                      </div>
-                      <h6 className="fw-bold">View My Sheets</h6>
-                      <p className="text-muted small">Access all sheets assigned to your team</p>
-                      <Link to="/my-sheets" className="btn btn-success">
-                        Go to Sheets
-                      </Link>
-                    </div>
-                  </div>
-                  
-                  <div className="col-md-6">
-                    <div className="text-center p-4">
-                      <div className="bg-info bg-opacity-10 rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: '80px', height: '80px' }}>
-                        <i className="fas fa-bell fa-2x text-info"></i>
-                      </div>
-                      <h6 className="fw-bold">Notifications</h6>
-                      <p className="text-muted small">Check your latest notifications and updates</p>
-                      <button className="btn btn-info" onClick={() => document.querySelector('.notification-panel button').click()}>
-                        View Notifications
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          
-          <div className="col-xl-4">
-            <DashboardBulletin />
-          </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

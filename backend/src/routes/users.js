@@ -2,9 +2,11 @@ const express = require('express');
 const router = express.Router();
 const userController = require('../controllers/userController');
 const { auth, requirePermission, requireOwnershipOrAdmin } = require('../middlewares/auth');
+const { authLimiter } = require('../middlewares/rateLimit');
 
-// Public routes
-router.post('/login', userController.login);
+// Public routes - rate limited, since this is the actual credential
+// brute-force target and previously had no attempt limit at all.
+router.post('/login', authLimiter, userController.login);
 
 // Protected routes - require authentication
 router.use(auth);

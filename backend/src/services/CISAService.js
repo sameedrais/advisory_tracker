@@ -5,12 +5,54 @@ const path = require('path');
 const fs = require('fs').promises;
 const HttpProxyAgent = require('http-proxy-agent');
 const HttpsProxyAgent = require('https-proxy-agent');
+const { sanitizeCellValue } = require('../utils/spreadsheetSafety');
 
 class CISAService {
   constructor() {
     this.baseUrl = 'https://www.cisa.gov/news-events/ics-advisories';
     // Default to ICS Advisory filter
     this.advisoryTypeFilter = '?f%5B0%5D=advisory_type%3A95';
+
+    // In-memory cache so repeat preview/generate requests for the same
+    // month/year (a very common pattern: preview then generate right after)
+    // don't re-scrape and re-enrich CISA from scratch every time.
+    this._advisoryCache = new Map();
+    this._cacheTtlMs = parseInt(process.env.CISA_CACHE_TTL_MS, 10) || 20 * 60 * 1000;
+  }
+
+  _getCachedAdvisories(cacheKey) {
+    const entry = this._advisoryCache.get(cacheKey);
+    if (!entry) return null;
+    if (Date.now() - entry.cachedAt > this._cacheTtlMs) {
+      this._advisoryCache.delete(cacheKey);
+      return null;
+    }
+    return entry.advisories;
+  }
+
+  _setCachedAdvisories(cacheKey, advisories) {
+    this._advisoryCache.set(cacheKey, { advisories, cachedAt: Date.now() });
+  }
+
+  /**
+   * Run async fn over items with a bounded number of in-flight calls at
+   * once, instead of either full-serial (slow) or unbounded Promise.all
+   * (could hammer the target server). Preserves input order in the result.
+   */
+  async _mapWithConcurrency(items, limit, fn) {
+    const results = new Array(items.length);
+    let nextIndex = 0;
+
+    const worker = async () => {
+      while (nextIndex < items.length) {
+        const currentIndex = nextIndex++;
+        results[currentIndex] = await fn(items[currentIndex], currentIndex);
+      }
+    };
+
+    const workerCount = Math.min(limit, items.length);
+    await Promise.all(Array.from({ length: workerCount }, worker));
+    return results;
   }
 
   async fetchOldAdvisoryDetails(url) {
@@ -309,13 +351,20 @@ class CISAService {
    * @returns {Array} Array of advisory objects
    */
   async scrapeAdvisories(month, year, options = { useFilter: true }) {
+    const useFilter = options && options.useFilter !== false;
+    const cacheKey = `${month}-${year}-${useFilter}`;
+    const cached = this._getCachedAdvisories(cacheKey);
+    if (cached) {
+      console.log(`⚡ Using cached CISA advisories for ${month}/${year} (${cached.length} items)`);
+      return cached;
+    }
+
     try {
       console.log(`🔍 Scraping CISA advisories for ${month}/${year}...`);
-      
+
       const advisories = [];
       let page = 0;
       let hasMorePages = true;
-      const useFilter = options && options.useFilter !== false;
       
       // Define target month window for early-stop logic
       const targetStart = new Date(Date.UTC(year, month - 1, 1));
@@ -480,23 +529,30 @@ class CISAService {
       
       console.log(`📊 Found ${advisories.length} advisories for ${month}/${year}${useFilter ? ' (filtered ICS)' : ''}`);
 
-      // Enrich each advisory with details from its page (vendor, product/equipment, CVEs, CVSS/risk)
-      for (let i = 0; i < advisories.length; i++) {
+      // Enrich each advisory with details from its page (vendor, product/equipment, CVEs, CVSS/risk).
+      // These per-advisory fetches are independent of each other, so run a bounded
+      // number concurrently instead of one at a time - this was the dominant cost
+      // for months with many advisories (was fully serial + a fixed 250ms sleep/item).
+      const enrichConcurrency = parseInt(process.env.CISA_ENRICH_CONCURRENCY, 10) || 5;
+      const enrichedAdvisories = await this._mapWithConcurrency(advisories, enrichConcurrency, async (advisory) => {
         try {
-          const details = await this.fetchAdvisoryDetails(advisories[i].link);
-          advisories[i] = { ...advisories[i], ...details };
+          const details = await this.fetchAdvisoryDetails(advisory.link);
+          return { ...advisory, ...details };
         } catch (e) {
-          console.warn(`⚠️ Failed to enrich advisory ${advisories[i].advisoryId}: ${e.message}`);
+          console.warn(`⚠️ Failed to enrich advisory ${advisory.advisoryId}: ${e.message}`);
+          return advisory;
         }
-        await new Promise(r => setTimeout(r, 250));
-      }
+      });
 
-      if (advisories.length === 0 && useFilter) {
+      if (enrichedAdvisories.length === 0 && useFilter) {
         console.log('↩️ No results with ICS filter; retrying unfiltered to ensure coverage...');
-        return await this.scrapeAdvisories(month, year, { useFilter: false });
+        const fallback = await this.scrapeAdvisories(month, year, { useFilter: false });
+        return fallback;
       }
-      return advisories.sort((a, b) => new Date(b.date) - new Date(a.date)); // Sort by date descending
-      
+      const sorted = enrichedAdvisories.sort((a, b) => new Date(b.date) - new Date(a.date)); // Sort by date descending
+      this._setCachedAdvisories(cacheKey, sorted);
+      return sorted;
+
     } catch (error) {
       //console.error('Error scraping CISA advisories:', error);
       throw new Error(`Failed to scrape CISA advisories:`);
@@ -554,13 +610,18 @@ class CISAService {
         'Status'
       ];
 
-      // Build data rows in the exact order
+      // Build data rows in the exact order. Vendor/product/risk/CVE values
+      // ultimately come from the ingested CISA feed (and custom advisories
+      // matched against it), which isn't sanitized upstream - sanitize each
+      // text cell here so a value starting with =/+/-/@ can't be interpreted
+      // as a live formula by whoever opens this file in Excel (CSV/Excel
+      // formula injection, CWE-1236).
       const dataRows = advisories.map(a => ([
-        a.vendor || '',
+        sanitizeCellValue(a.vendor || ''),
         'CISA',
-        a.productName || '',
-        a.riskLevel || '',
-        (a.cves && a.cves.length) ? a.cves.join(', ') : '',
+        sanitizeCellValue(a.productName || ''),
+        sanitizeCellValue(a.riskLevel || ''),
+        sanitizeCellValue((a.cves && a.cves.length) ? a.cves.join(', ') : ''),
         'N',
         '',
         'N',

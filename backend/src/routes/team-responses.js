@@ -50,7 +50,7 @@ router.get('/sheets/:sheetId/entries', auth, async (req, res) => {
       cve: response.originalEntry?.cve,
       original_risk_level: response.originalEntry?.risk_level,
       source: response.originalEntry?.source,
-      original_site: response.originalEntry?.site,
+      original_sites: response.originalEntry?.sites,
       
       // Sheet information
       sheet_name: response.sheet?.name
@@ -117,16 +117,27 @@ router.put('/responses/:responseId/status', auth, async (req, res) => {
       'status', 'current_status', 'deployed_in_ke', 'vendor_contact_date',
       'patching_est_release_date', 'implementation_date', 'estimated_completion_date',
       'vendor_contacted', 'compensatory_controls_provided', 'compensatory_controls_details',
-      'estimated_time', 'comments', 'site'
+      'estimated_time', 'comments', 'sites'
     ];
 
     const filteredUpdateData = {};
     Object.keys(updateData).forEach(key => {
       if (allowedFields.includes(key) && updateData[key] !== undefined) {
-        // Convert empty strings to null for database compatibility
-        filteredUpdateData[key] = updateData[key] === "" ? null : updateData[key];
+        if (key === 'sites') {
+          const rawSites = Array.isArray(updateData.sites) ? updateData.sites : [];
+          const normalizedSites = [...new Set(rawSites.map(s => String(s).trim()).filter(Boolean))];
+          filteredUpdateData.sites = JSON.stringify(normalizedSites);
+        } else {
+          // Convert empty strings to null for database compatibility
+          filteredUpdateData[key] = updateData[key] === "" ? null : updateData[key];
+        }
       }
     });
+
+    // Site only applies when the product is deployed in KE.
+    if (filteredUpdateData.deployed_in_ke === 'N' && filteredUpdateData.sites === undefined) {
+      filteredUpdateData.sites = JSON.stringify([]);
+    }
 
     // Add updated_by and timestamp
     filteredUpdateData.updated_by = userId;
@@ -374,16 +385,26 @@ router.put('/responses/:responseId/draft', auth, async (req, res) => {
       'status', 'current_status', 'deployed_in_ke', 'vendor_contact_date',
       'patching_est_release_date', 'implementation_date', 'estimated_completion_date',
       'vendor_contacted', 'compensatory_controls_provided', 'compensatory_controls_details',
-      'estimated_time', 'comments', 'site'
+      'estimated_time', 'comments', 'sites'
     ];
 
     const filteredUpdateData = {};
     Object.keys(updateData).forEach(key => {
       if (allowedFields.includes(key) && updateData[key] !== undefined) {
-        // Convert empty strings to null for database compatibility
-        filteredUpdateData[key] = updateData[key] === "" ? null : updateData[key];
+        if (key === 'sites') {
+          const rawSites = Array.isArray(updateData.sites) ? updateData.sites : [];
+          const normalizedSites = [...new Set(rawSites.map(s => String(s).trim()).filter(Boolean))];
+          filteredUpdateData.sites = JSON.stringify(normalizedSites);
+        } else {
+          // Convert empty strings to null for database compatibility
+          filteredUpdateData[key] = updateData[key] === "" ? null : updateData[key];
+        }
       }
     });
+
+    if (filteredUpdateData.deployed_in_ke === 'N' && filteredUpdateData.sites === undefined) {
+      filteredUpdateData.sites = JSON.stringify([]);
+    }
 
     console.log('🔧 Filtered update data:', filteredUpdateData);
 
@@ -488,17 +509,26 @@ router.put('/responses/:responseId/complete', auth, async (req, res) => {
 
     // Get user's team
     const user = await db('users')
-      .where('id', userId)
+      .leftJoin('teams', 'users.team_id', 'teams.id')
+      .where('users.id', userId)
+      .select('users.*', 'teams.name as team_name')
       .first();
 
     if (!user || !user.team_id) {
       return res.status(400).json({ error: 'User is not assigned to a team' });
     }
 
-    // Verify the response belongs to the user's team
+    // sheet_responses has no team_id/sheet_id column directly - both are
+    // only reachable through team_sheets (see GET /sheets/:sheetId/entries
+    // above for the same pattern). Querying `team_id`/`sheet_id` straight off
+    // sheet_responses, as this used to, throws (column doesn't exist), which
+    // made this endpoint fail on every call rather than silently allow
+    // cross-team access - but it also meant the feature never worked.
     const response = await db('sheet_responses')
-      .where('id', responseId)
-      .andWhere('team_id', user.team_id)
+      .join('team_sheets', 'sheet_responses.team_sheet_id', 'team_sheets.id')
+      .where('sheet_responses.id', responseId)
+      .andWhere('team_sheets.team_id', user.team_id)
+      .select('sheet_responses.*', 'team_sheets.sheet_id')
       .first();
 
     if (!response) {
@@ -515,21 +545,23 @@ router.put('/responses/:responseId/complete', auth, async (req, res) => {
 
     // Create notification for admins
     try {
-      const responseWithDetails = await SheetResponse.query()
-        .findById(responseId)
-        .withGraphFetched('[originalEntry, sheet, team]');
+      const details = await db('sheet_entries')
+        .leftJoin('sheets', 'sheet_entries.sheet_id', 'sheets.id')
+        .where('sheet_entries.id', response.original_entry_id)
+        .select('sheet_entries.product_name', 'sheet_entries.cve', 'sheets.title as sheet_title')
+        .first();
 
       await NotificationService.createNotification({
-        title: `Entry Completed: ${responseWithDetails.originalEntry?.product_name || 'Entry'}`,
-        message: `Team "${responseWithDetails.team?.name}" marked entry as completed for sheet "${responseWithDetails.sheet?.name}"`,
+        title: `Entry Completed: ${details?.product_name || 'Entry'}`,
+        message: `Team "${user.team_name}" marked entry as completed for sheet "${details?.sheet_title}"`,
         type: 'entry_completed',
         data: {
           response_id: responseId,
           team_id: user.team_id,
           team_name: user.team_name,
           sheet_id: response.sheet_id,
-          product_name: responseWithDetails.originalEntry?.product_name,
-          cve: responseWithDetails.originalEntry?.cve,
+          product_name: details?.product_name,
+          cve: details?.cve,
           completion_notes: completion_notes,
           patch_applied_date: patch_applied_date
         }
@@ -555,64 +587,78 @@ router.put('/sheets/:sheetId/complete', auth, async (req, res) => {
 
     // Get user's team
     const user = await db('users')
-      .where('id', userId)
+      .leftJoin('teams', 'users.team_id', 'teams.id')
+      .where('users.id', userId)
+      .select('users.*', 'teams.name as team_name')
       .first();
 
     if (!user || !user.team_id) {
       return res.status(400).json({ error: 'User is not assigned to a team' });
     }
 
-    await SheetResponse.transaction(async (trx) => {
-      // Get all team responses for this sheet
-      const responses = await SheetResponse.query(trx)
-        .where('sheet_id', sheetId)
-        .where('team_id', user.team_id);
+    // `SheetResponse` is a plain class (see models/SheetResponse.js) - it has
+    // no Objection-style `.query()`/`.transaction()`/`.patch()` methods, and
+    // sheet_responses has no `sheet_id`/`team_id` column of its own (both are
+    // only reachable through team_sheets). This previously threw before ever
+    // reaching a real query, so the "mark whole sheet complete" feature never
+    // actually worked; rebuilt here using the same team_sheets join every
+    // other ownership check in this file uses, inside a plain knex transaction.
+    let completedCount = 0;
+    let sheetTitle = null;
+
+    await db.transaction(async (trx) => {
+      const teamSheet = await trx('team_sheets')
+        .where({ sheet_id: sheetId, team_id: user.team_id })
+        .first();
+
+      if (!teamSheet) {
+        throw new Error('No responses found for this team and sheet');
+      }
+
+      const responses = await trx('sheet_responses')
+        .where('team_sheet_id', teamSheet.id);
 
       if (responses.length === 0) {
         throw new Error('No responses found for this team and sheet');
       }
 
-      // Update all responses to completed status
-      await SheetResponse.query(trx)
-        .where('sheet_id', sheetId)
-        .where('team_id', user.team_id)
-        .patch({
+      await trx('sheet_responses')
+        .where('team_sheet_id', teamSheet.id)
+        .update({
           status: 'completed',
           completion_notes: completion_notes || 'Bulk completion by team',
           patch_applied_date: new Date().toISOString().split('T')[0],
           updated_at: new Date()
         });
 
-      // Create notification for admins
-      try {
-        const sheet = await SheetResponse.query(trx)
-          .where('sheet_id', sheetId)
-          .where('team_id', user.team_id)
-          .first()
-          .withGraphFetched('sheet');
-
-        await NotificationService.createNotification({
-          title: `Team Sheet Completed: ${sheet?.sheet?.name || 'Sheet'}`,
-          message: `Team "${user.team_name}" has completed all entries for sheet "${sheet?.sheet?.name}". Total entries: ${responses.length}`,
-          type: 'team_sheet_completed',
-          data: {
-            sheet_id: sheetId,
-            team_id: user.team_id,
-            team_name: user.team_name,
-            sheet_name: sheet?.sheet?.name,
-            total_entries: responses.length,
-            completion_notes: completion_notes
-          }
-        });
-      } catch (notificationError) {
-        console.error('Failed to create sheet completion notification:', notificationError);
-        // Don't fail the request if notification fails
-      }
+      const sheet = await trx('sheets').where('id', sheetId).first();
+      sheetTitle = sheet?.title;
+      completedCount = responses.length;
     });
 
-    res.json({ 
-      success: true, 
-      message: `All entries for sheet marked as completed by team ${user.team_name}` 
+    // Create notification for admins
+    try {
+      await NotificationService.createNotification({
+        title: `Team Sheet Completed: ${sheetTitle || 'Sheet'}`,
+        message: `Team "${user.team_name}" has completed all entries for sheet "${sheetTitle}". Total entries: ${completedCount}`,
+        type: 'team_sheet_completed',
+        data: {
+          sheet_id: sheetId,
+          team_id: user.team_id,
+          team_name: user.team_name,
+          sheet_name: sheetTitle,
+          total_entries: completedCount,
+          completion_notes: completion_notes
+        }
+      });
+    } catch (notificationError) {
+      console.error('Failed to create sheet completion notification:', notificationError);
+      // Don't fail the request if notification fails
+    }
+
+    res.json({
+      success: true,
+      message: `All entries for sheet marked as completed by team ${user.team_name}`
     });
   } catch (error) {
     console.error('Error completing team sheet:', error);

@@ -28,29 +28,6 @@ class FileProcessingService {
     }
   }
   
-  // Process CSV file
-  static async processCSV(filePath) {
-    return new Promise((resolve, reject) => {
-      const results = [];
-      let headers = [];
-      
-      fs.createReadStream(filePath)
-        .pipe(csv())
-        .on('headers', (headerList) => {
-          headers = headerList;
-        })
-        .on('data', (data) => {
-          results.push(data);
-        })
-        .on('end', () => {
-          resolve({ headers, rows: results });
-        })
-        .on('error', (error) => {
-          reject(error);
-        });
-    });
-  }
-  
   // Process Excel file
   static async processExcel(filePath) {
     try {
@@ -282,10 +259,46 @@ class FileProcessingService {
 
   // Process CSV file
   static async processCSV(filePath) {
-    // Existing CSV processing logic would go here
-    throw new Error('CSV processing not yet implemented');
+    return new Promise((resolve, reject) => {
+      const results = [];
+      let headers = [];
+
+      fs.createReadStream(filePath)
+        .pipe(csv())
+        .on('headers', (headerList) => {
+          headers = headerList.map((header) => {
+            if (typeof header === 'string') {
+              return header.trim().replace(/\s+/g, ' ');
+            }
+            return header;
+          }).filter((header) => header && header !== '');
+        })
+        .on('data', (data) => {
+          const normalizedRow = {};
+          Object.entries(data).forEach(([key, value]) => {
+            const normalizedKey = typeof key === 'string'
+              ? key.trim().replace(/\s+/g, ' ')
+              : key;
+            normalizedRow[normalizedKey] = value !== undefined && value !== null
+              ? String(value).trim()
+              : '';
+          });
+          results.push(normalizedRow);
+        })
+        .on('end', () => {
+          // Remove entirely empty rows
+          const filteredRows = results.filter((row) =>
+            Object.values(row).some((value) => value !== undefined && value !== null && String(value).trim() !== '')
+          );
+
+          resolve({ headers, rows: filteredRows });
+        })
+        .on('error', (error) => {
+          reject(error);
+        });
+    });
   }
-  
+
   // Extract template fields from headers for form generation
   static extractTemplateFields(headers) {
     return headers.map(header => {

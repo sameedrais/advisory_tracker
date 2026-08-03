@@ -101,7 +101,9 @@ router.get('/entries', auth, checkGenerationTeam, async (req, res) => {
     
     // Apply additional filters
     if (site && site !== 'all') {
-      query = query.where('se.site', site);
+      // se.sites is now a jsonb array of site names (legacy se.site scalar
+      // is no longer written) - match entries where the array contains it.
+      query = query.whereRaw('se.sites @> ?::jsonb', [JSON.stringify([site])]);
     }
     
     if (status && status !== 'all') {
@@ -151,9 +153,13 @@ router.get('/entries', auth, checkGenerationTeam, async (req, res) => {
 router.post('/entries/:entryId/claim', auth, checkGenerationTeam, async (req, res) => {
   try {
     const { entryId } = req.params;
-    const { user_id } = req.body;
-    const claimingUserId = user_id || req.user.id;
-    
+    // Always claim for the requesting user - every other action in this file
+    // (release/progress/mark-patched) is self-only via `assigned_to = req.user.id`;
+    // honoring a client-supplied `user_id` here let any generation-team member
+    // assign an entry to an arbitrary other user (impersonation), with no
+    // consent or verification from that user, and no team-membership check.
+    const claimingUserId = req.user.id;
+
     // Start transaction
     await knex.transaction(async (trx) => {
       // Check if entry exists and is not already claimed
@@ -433,12 +439,12 @@ router.get('/vulnerabilities/:vulnerabilityId/group', auth, checkGenerationTeam,
               .where('se.oem_vendor', originalEntry.oem_vendor);
         }
       })
-      .orderBy('se.site')
+      .orderByRaw("se.sites->>0")
       .orderBy('se.assigned_at');
-    
-    // Group by site
+
+    // Group by site (first site when an entry has more than one)
     const groupedBySite = relatedEntries.reduce((acc, entry) => {
-      const site = entry.site || entry.assigned_to_site || 'Unknown Site';
+      const site = (Array.isArray(entry.sites) && entry.sites[0]) || entry.assigned_to_site || 'Unknown Site';
       if (!acc[site]) {
         acc[site] = [];
       }

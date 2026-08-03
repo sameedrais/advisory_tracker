@@ -5,6 +5,7 @@ const SheetResponse = require('../models/SheetResponse');
 const SheetResponseService = require('./SheetResponseService');
 const FileProcessingService = require('./FileProcessingService');
 const NotificationService = require('./NotificationService'); // Added NotificationService import
+const { sanitizeCellValue } = require('../utils/spreadsheetSafety');
 
 class SheetService {
   static async getAllSheets() {
@@ -174,6 +175,14 @@ class SheetService {
       try {
         const assignment = await TeamSheet.assignSheetToTeam(sheetId, teamId, distributedBy);
         assignments.push(assignment);
+
+        // Initialize this team's sheet_responses (with deployed_in_ke
+        // auto-flagged 'Y' for products it owns, per team_products) right
+        // away instead of waiting for a team member to open the sheet -
+        // matched vulnerable products must show up on admin dashboards as
+        // soon as the advisory is distributed, not only once someone starts
+        // working on it.
+        await SheetResponseService.initializeTeamSheetResponses(sheetId, [teamId], distributedBy);
       } catch (error) {
         // Continue if already assigned
         if (!error.message.includes('already assigned')) {
@@ -319,7 +328,7 @@ class SheetService {
           'status', 'current_status', 'deployed_in_ke', 'vendor_contact_date',
           'patching_est_release_date', 'implementation_date', 'estimated_completion_date',
           'vendor_contacted', 'compensatory_controls_provided',
-          'compensatory_controls_details', 'estimated_time', 'comments', 'site'
+          'compensatory_controls_details', 'estimated_time', 'comments', 'sites'
         ];
         
         if (actualValidColumns.includes(dbColumnName)) {
@@ -395,15 +404,6 @@ class SheetService {
     }
 
     return await SheetResponse.getSheetResponsesSummary(sheetId);
-  }
-
-  static async exportSheetData(sheetId) {
-    const sheet = await Sheet.findById(sheetId);
-    if (!sheet) {
-      throw new Error('Sheet not found');
-    }
-
-    return await SheetResponse.exportSheetData(sheetId);
   }
 
   static async getCurrentMonthSheets() {
@@ -591,7 +591,7 @@ class SheetService {
         });
       }
       
-      return headers.map(header => `"${(row[header] || '').toString().replace(/"/g, '""')}"`).join(',');
+      return headers.map(header => `"${sanitizeCellValue(row[header] || '').toString().replace(/"/g, '""')}"`).join(',');
     });
     
     return [headers.join(','), ...rows].join('\n');
@@ -768,7 +768,7 @@ class SheetService {
     return sheetsWithTeamStatus;
   }
 
-  static async getTeamSheetData(sheetId, teamId, showOnlyEdited = false, applyProductFilter = true) {
+  static async getTeamSheetData(sheetId, teamId, showOnlyEdited = false) {
     const sheet = await Sheet.findById(sheetId);
     if (!sheet) {
       throw new Error('Sheet not found');
@@ -781,31 +781,22 @@ class SheetService {
     }
 
     const db = require('../config/db');
-    
+
     // Get team information for reference
     const team = await db('teams').where('id', teamId).first();
     if (!team) {
       throw new Error('Team not found');
     }
 
-    // Get entries for this sheet that are visible to this team. By default
-    // only entries whose product is in this team's product inventory
-    // (team_products) are shown - an advisory only appears once it's known
-    // to affect something the team actually owns. Entries whose product
-    // couldn't be matched to any team's catalog stay hidden (use
-    // applyProductFilter = false, admin-only, to see everything).
-    let teamEntriesQuery = db('sheet_entries').where('sheet_entries.sheet_id', sheetId);
-    if (applyProductFilter) {
-      teamEntriesQuery = teamEntriesQuery
-        .join('team_products', function () {
-          this.on('sheet_entries.product_id', '=', 'team_products.product_id').andOn(
-            'team_products.team_id',
-            '=',
-            db.raw('?', [teamId])
-          );
-        });
-    }
-    const teamEntries = await teamEntriesQuery.select('sheet_entries.*').orderBy('sheet_entries.id');
+    // Every team gets the full sheet - every entry, regardless of whether
+    // the product is in this team's team_products inventory. team_products
+    // is used only to auto-flag deployed_in_ke = 'Yes' on this team's
+    // response for products it actually owns (see
+    // SheetResponse.initializeTeamResponses), not to hide rows.
+    const teamEntries = await db('sheet_entries')
+      .where('sheet_entries.sheet_id', sheetId)
+      .select('sheet_entries.*')
+      .orderBy('sheet_entries.id');
 
     // Get all original entries for this sheet (unfiltered - used only to
     // seed sheet_responses rows below, must never be product-filtered so
@@ -831,7 +822,7 @@ class SheetService {
           'se.cve',
           'se.source',
           'se.risk_level as original_risk_level',
-          'se.site as original_site'
+          'se.sites as original_sites'
         )
         .orderBy('sr.id');
     } catch (error) {
@@ -865,7 +856,7 @@ class SheetService {
               'se.cve',
               'se.source',
               'se.risk_level as original_risk_level',
-              'se.site as original_site'
+              'se.sites as original_sites'
             )
             .orderBy('sr.id');
           
@@ -924,7 +915,7 @@ class SheetService {
                      response.vendor_contacted || 
                      response.compensatory_controls_provided ||
                      response.estimated_time ||
-                     response.site ||
+                     (Array.isArray(response.sites) && response.sites.length > 0) ||
                      response.vendor_contact_date ||
                      response.patching_est_release_date ||
                      response.implementation_date ||
@@ -975,7 +966,7 @@ class SheetService {
           compensatory_controls_provided: response.compensatory_controls_provided || entry.compensatory_controls_provided,
           compensatory_controls_details: response.compensatory_controls_details || entry.compensatory_controls_details,
           estimated_time: response.estimated_time || entry.estimated_time,
-          site: response.site || entry.site,
+          sites: (Array.isArray(response.sites) && response.sites.length > 0) ? response.sites : (entry.sites || []),
           patching_est_release_date: response.patching_est_release_date || entry.patching_est_release_date,
           implementation_date: response.implementation_date || entry.implementation_date,
           updated_by: response.updated_by,
@@ -1055,7 +1046,7 @@ class SheetService {
         'se.cve',
         'se.source',
         'se.risk_level as original_risk_level',
-        'se.site as original_site',
+        'se.sites as original_sites',
         't.name as team_name',
         't.id as team_id'
       )
@@ -1148,7 +1139,7 @@ class SheetService {
           'se.cve',
           'se.source',
           'se.risk_level as original_risk_level',
-          'se.site as original_site',
+          'se.sites as original_sites',
           't.name as team_name',
           't.id as team_id'
         )

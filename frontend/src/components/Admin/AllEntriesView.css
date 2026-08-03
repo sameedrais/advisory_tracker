@@ -4,36 +4,6 @@
   min-height: 100vh;
 }
 
-/* Header Styles */
-.entries-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 30px;
-  padding: 20px;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--brand-blue) 100%);
-  border-radius: 12px;
-  color: white;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-}
-
-.header-content h2 {
-  margin: 0 0 8px 0;
-  font-weight: 600;
-  font-size: 1.8rem;
-}
-
-.header-content p {
-  margin: 0;
-  opacity: 0.9;
-  font-size: 0.95rem;
-}
-
-.header-actions {
-  display: flex;
-  gap: 10px;
-}
-
 /* Statistics Grid */
 .stats-grid {
   display: grid;
@@ -312,12 +282,6 @@
     padding: 15px;
   }
   
-  .entries-header {
-    flex-direction: column;
-    gap: 15px;
-    text-align: center;
-  }
-  
   .stats-grid {
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 15px;
@@ -386,35 +350,37 @@
   }
 }
 
-/* Dark Theme Support */
+/* Dark Theme Support - previously referenced --surface-dark/--border-dark/
+   --text-dark, which were never defined anywhere in index.css, so every
+   rule here silently no-op'd and this whole block did nothing in dark mode. */
 [data-theme="dark"] .all-entries-container {
-  background: var(--surface-dark);
+  background: var(--surface);
 }
 
 [data-theme="dark"] .stat-card {
-  background: var(--surface-dark);
-  border-color: var(--border-dark);
+  background: var(--surface);
+  border-color: var(--border);
 }
 
 [data-theme="dark"] .filters-section {
-  background: var(--surface-dark);
-  border-color: var(--border-dark);
+  background: var(--surface);
+  border-color: var(--border);
 }
 
 [data-theme="dark"] .entries-table-container {
-  background: var(--surface-dark);
-  border-color: var(--border-dark);
+  background: var(--surface);
+  border-color: var(--border);
 }
 
 [data-theme="dark"] .entries-table tbody tr:hover {
-  background: rgba(13, 110, 253, 0.1);
+  background: rgba(var(--primary-rgb), 0.1);
 }
 
 [data-theme="dark"] .filter-group .form-select,
 [data-theme="dark"] .filter-group .btn {
-  background: var(--surface-dark);
-  border-color: var(--border-dark);
-  color: var(--text-dark);
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
 }
 
 /* Animation for loading states */

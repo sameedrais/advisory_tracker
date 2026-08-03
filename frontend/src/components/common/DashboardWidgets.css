@@ -1,0 +1,423 @@
+/* Shared dashboard building blocks - metrics, panels, progress rings, quick
+   actions - used by both the admin dashboard and the team dashboard so the
+   two sides of the app read as one consistent design system instead of
+   diverging (admin used this card language; team dashboard used ad hoc
+   Bootstrap cards with hardcoded, non-theme-aware gradients that broke in
+   dark mode). Anything admin-only (risk charts, CISA generator, system
+   health indicators) stays in EnhancedAdminDashboard.css. */
+
+.dashboard-page {
+  padding: 24px;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+/* Loading State */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  color: var(--muted-text);
+}
+
+/* Metrics Grid */
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+.metric-card {
+  padding: 24px;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  color: white;
+  position: relative;
+  overflow: hidden;
+}
+
+.metric-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  opacity: 0.1;
+  background: linear-gradient(45deg, transparent 30%, rgba(255, 255, 255, 0.2) 50%, transparent 70%);
+  transform: translateX(-100%);
+  transition: transform 0.6s ease;
+}
+
+.metric-card:hover::before {
+  transform: translateX(100%);
+}
+
+.metric-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+}
+
+.metric-card.primary { background: linear-gradient(135deg, var(--brand-blue), #1d4ed8); }
+.metric-card.success { background: linear-gradient(135deg, var(--brand-green), #16a34a); }
+.metric-card.info { background: linear-gradient(135deg, var(--brand-blue), #1e40af); }
+.metric-card.warning { background: linear-gradient(135deg, var(--brand-orange), #ea580c); }
+.metric-card.muted { background: linear-gradient(135deg, #64748b, #475569); }
+
+.metric-icon {
+  font-size: 2.5rem;
+  opacity: 0.8;
+}
+
+.metric-content h3 {
+  margin: 0;
+  font-size: 2.8rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.metric-content p {
+  margin: 0;
+  font-size: 1rem;
+  opacity: 0.9;
+  font-weight: 500;
+}
+
+/* Section Grid + Panels */
+.section-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 24px;
+  margin-bottom: 32px;
+}
+
+/* A section-grid holding a single full-width panel (e.g. a bulletins list) -
+   forces one column explicitly instead of relying on auto-fit collapsing it. */
+.section-grid-single {
+  grid-template-columns: 1fr;
+}
+
+.risk-overview,
+.system-health,
+.sheet-progress,
+.recent-sheets,
+.dashboard-panel {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--border);
+}
+
+.section-header h3 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Status badges */
+.status-badge {
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.status-badge.healthy { background: rgba(34, 197, 94, 0.15); color: var(--text); }
+
+.progress-container {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 120px;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #48bb78, #38a169);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.progress-text {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted-text);
+  min-width: 35px;
+}
+
+/* Progress rings (e.g. sheet completion breakdowns) */
+.progress-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.progress-item {
+  text-align: center;
+}
+
+.progress-circle {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+  font-weight: 700;
+  color: white;
+  position: relative;
+}
+
+.progress-circle::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  padding: 2px;
+  background: linear-gradient(45deg, transparent, rgba(255, 255, 255, 0.3));
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: exclude;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.progress-circle.completed {
+  background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+}
+
+.progress-circle.in-progress {
+  background: linear-gradient(135deg, #4299e1 0%, #3182ce 100%);
+}
+
+.progress-circle.pending {
+  background: linear-gradient(135deg, #ed8936 0%, #dd6b20 100%);
+}
+
+.progress-info h4 {
+  margin: 0 0 4px 0;
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.progress-info p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted-text);
+  font-weight: 500;
+}
+
+/* List panels (e.g. Recent Sheets) */
+.sheets-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.sheet-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+  transition: all 0.2s ease;
+}
+
+.sheet-item:last-child {
+  border-bottom: none;
+}
+
+.sheet-item:hover {
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 16px 12px;
+  margin: 0 -12px;
+}
+
+.sheet-info h5 {
+  margin: 0 0 4px 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sheet-info p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted-text);
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.sheet-status .status-badge {
+  font-size: 0.75rem;
+  padding: 4px 8px;
+}
+
+.sheet-status .status-badge.completed {
+  background: rgba(34, 197, 94, 0.15);
+  color: var(--text);
+}
+
+.sheet-status .status-badge.in_progress {
+  background: rgba(var(--primary-rgb), 0.15);
+  color: var(--text);
+}
+
+.sheet-status .status-badge.pending,
+.sheet-status .status-badge.assigned {
+  background: rgba(var(--warning-rgb), 0.18);
+  color: var(--text);
+}
+
+.no-data {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--muted-text);
+}
+
+.no-data i {
+  font-size: 3rem;
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+/* Quick Actions */
+.quick-actions {
+  background: var(--surface);
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
+}
+
+.quick-actions h3 {
+  margin: 0 0 20px 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.actions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 16px;
+  background: var(--surface-2);
+  border-radius: 12px;
+  text-decoration: none;
+  color: var(--text);
+  transition: all 0.3s ease;
+  border: 2px solid var(--border);
+}
+
+.action-button {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  cursor: pointer;
+  font: inherit;
+}
+
+.action-card:hover,
+.action-button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+  border-color: var(--primary);
+  background: var(--surface);
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.action-card i {
+  font-size: 2rem;
+  margin-bottom: 12px;
+}
+
+.action-card span {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .dashboard-page {
+    padding: 16px;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .section-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .progress-stats {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .actions-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .actions-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .metric-card {
+    flex-direction: column;
+    text-align: center;
+    gap: 12px;
+  }
+}

@@ -1,7 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
 import authService from '../../services/authService';
+import TagInput from '../common/TagInput';
+import '../common/PageHeader.css';
 
 const TeamSheetEditor = () => {
   const { sheetId } = useParams();
@@ -14,8 +16,6 @@ const TeamSheetEditor = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [user, setUser] = useState(null);
-  const [submitEnabled, setSubmitEnabled] = useState(false);
-  const [timeRemaining, setTimeRemaining] = useState(0);
   const [autoSaving, setAutoSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState(null);
   const [editedEntries, setEditedEntries] = useState([]);
@@ -26,6 +26,21 @@ const TeamSheetEditor = () => {
     column: null,
     direction: 'asc'
   });
+  // Pending auto-save timeout per entry, so a fast series of edits to the
+  // same field cancels the previous scheduled save instead of firing many
+  // overlapping PUT requests with no ordering guarantee (an older, slower
+  // request could resolve after a newer one and silently overwrite it).
+  const autoSaveTimeoutsRef = useRef({});
+
+  // Cancel any pending debounced auto-saves on unmount so a stray save
+  // can't fire (and warn/`setState` on an unmounted component) after the
+  // user has already navigated away.
+  useEffect(() => {
+    const timeouts = autoSaveTimeoutsRef.current;
+    return () => {
+      Object.values(timeouts).forEach(clearTimeout);
+    };
+  }, []);
 
   const RISK_RANK = {
     Critical: 4,
@@ -42,7 +57,8 @@ const TeamSheetEditor = () => {
   const STATUS_RANK = {
     'Not Started': 1,
     'In Progress': 2,
-    'Completed': 3
+    'Blocked': 3,
+    'Completed': 4
   };
 
 
@@ -254,7 +270,7 @@ const TeamSheetEditor = () => {
           compensatory_controls_provided: response.compensatory_controls_provided || '',
           compensatory_controls_details: response.compensatory_controls_details || '',
           estimated_time: response.estimated_time || '',
-          site: response.site || '',
+          sites: Array.isArray(response.sites) ? response.sites : [],
           patching: response.patching || ''
         };
       });
@@ -305,85 +321,6 @@ const TeamSheetEditor = () => {
     initialLoad();
     setUser(authService.getCurrentUser());
   }, [sheetId, loadSheetData]);
-
-  // Timer effect for submit button availability
-  useEffect(() => {
-    if (!sheet) return;
-
-    console.log('🔍 Submit button debug:', {
-      sheet: sheet,
-      assigned_at: sheet.assigned_at,
-      assignment_status: sheet.assignment_status,
-      status: sheet.status
-    });
-
-    // Fallback: Enable submit after 10 seconds regardless of other conditions
-    const fallbackTimer = setTimeout(() => {
-      setSubmitEnabled(true);
-      setTimeRemaining(0);
-      console.log('✅ Fallback: Submit button enabled after 10 seconds');
-    }, 10000); // 10 seconds
-
-    // If no assigned_at, enable submit after 5 seconds from now
-    if (!sheet.assigned_at) {
-      const fiveSecondsFromNow = new Date(Date.now() + 5 * 1000);
-      const timer = setInterval(() => {
-        const now = new Date();
-        if (now >= fiveSecondsFromNow) {
-          setSubmitEnabled(true);
-          setTimeRemaining(0);
-          clearInterval(timer);
-          clearTimeout(fallbackTimer);
-        } else {
-          const remaining = Math.ceil((fiveSecondsFromNow - now) / 1000);
-          setTimeRemaining(remaining);
-          setSubmitEnabled(false);
-        }
-      }, 1000);
-      return () => {
-        clearInterval(timer);
-        clearTimeout(fallbackTimer);
-      };
-    }
-
-    const assignedTime = new Date(sheet.assigned_at);
-    const now = new Date();
-    const timeElapsed = now - assignedTime;
-    const fiveSecondsMs = 5 * 1000; // 5 seconds in milliseconds
-
-    if (timeElapsed >= fiveSecondsMs) {
-      // More than 5 seconds have passed
-      setSubmitEnabled(true);
-      setTimeRemaining(0);
-      clearTimeout(fallbackTimer);
-    } else {
-      // Less than 5 seconds have passed, start countdown
-      const remaining = fiveSecondsMs - timeElapsed;
-      setTimeRemaining(Math.ceil(remaining / 1000)); // Convert to seconds
-      setSubmitEnabled(false);
-
-      // Start countdown timer
-      const timer = setInterval(() => {
-        const currentTime = new Date();
-        const currentElapsed = currentTime - assignedTime;
-        
-        if (currentElapsed >= fiveSecondsMs) {
-          setSubmitEnabled(true);
-          setTimeRemaining(0);
-          clearInterval(timer);
-          clearTimeout(fallbackTimer);
-        } else {
-          const currentRemaining = fiveSecondsMs - currentElapsed;
-          setTimeRemaining(Math.ceil(currentRemaining / 1000));
-        }
-      }, 1000);
-
-      return () => {
-        clearInterval(timer);
-        clearTimeout(fallbackTimer);
-      };
-    }
-  }, [sheet]);
 
   const loadEditedEntries = async () => {
     try {
@@ -490,7 +427,7 @@ const TeamSheetEditor = () => {
       // Auto-mark columns as "N/A" when "Deployed in KE?" is "No"
       if (field === 'deployed_in_ke' && value === 'N') {
         console.log(`📝 Setting all fields to N/A for entry ${entryId} because deployed_in_ke = N`);
-        newResponses[entryId].site = 'N/A';
+        newResponses[entryId].sites = [];
         newResponses[entryId].current_status = 'N/A';
         newResponses[entryId].vendor_contacted = 'N/A';
         newResponses[entryId].vendor_contact_date = '';
@@ -523,10 +460,16 @@ const TeamSheetEditor = () => {
         newResponses[entryId].implementation_date = '';
       }
 
-      // Immediately auto-save with the new response data
-      setTimeout(() => {
+      // Debounce auto-save per entry: cancel any save still pending for
+      // this entry before scheduling the new one, so only the latest edit
+      // is ever sent and earlier in-flight edits can't race past it.
+      if (autoSaveTimeoutsRef.current[entryId]) {
+        clearTimeout(autoSaveTimeoutsRef.current[entryId]);
+      }
+      autoSaveTimeoutsRef.current[entryId] = setTimeout(() => {
+        delete autoSaveTimeoutsRef.current[entryId];
         autoSaveEntry(entryId, newResponses[entryId]);
-      }, 100); // Reduced to 100ms for faster response
+      }, 400);
 
       return newResponses;
     });
@@ -536,7 +479,7 @@ const TeamSheetEditor = () => {
   const isFieldDisabledWhenNotDeployed = (entryId, fieldName) => {
     const isNotDeployed = responses[entryId]?.deployed_in_ke === 'N';
     const fieldsToDisable = [
-      'site',
+      'sites',
       'current_status', 
       'vendor_contacted', 
       'vendor_contact_date', 
@@ -773,9 +716,10 @@ const TeamSheetEditor = () => {
       </style>
       <div className="row">
         <div className="col-12">
-          <div className="d-flex justify-content-between align-items-center mb-4">
+          <div className="page-header">
             <div>
-              <h1 className="h3 mb-0">
+              <h1 className="page-header-title mb-0">
+                <i className="fas fa-edit page-header-icon"></i>
                 Edit Team Sheet
                 {isUpdateMode && (
                   <span className="ms-2 badge bg-info">
@@ -794,7 +738,7 @@ const TeamSheetEditor = () => {
                   </span>
                 )}
               </h1>
-              <p className="text-muted">
+              <p className="page-header-subtitle">
                 {sheet.title} - {user?.team?.name || 'Your Team'}
                 <span className="ms-2 small text-info">
                   <i className="fas fa-bolt"></i> Changes auto-save as you type
@@ -843,29 +787,15 @@ const TeamSheetEditor = () => {
                 </button>
               )}
               
-              <button 
-                className={`btn ${submitEnabled ? 'btn-success' : 'btn-secondary'}`}
+              <button
+                className="btn btn-success"
                 onClick={handleSubmitSheet}
-                disabled={submitting || !submitEnabled}
-                title={!submitEnabled ? `Submit will be available in ${timeRemaining} seconds` : 'Submit your completed sheet'}
+                disabled={submitting}
+                title="Submit your completed sheet"
               >
                 <i className="fas fa-paper-plane me-1"></i>
-                {submitting ? 'Submitting...' : 
-                 !submitEnabled ? `Wait ${timeRemaining}s` : 
-                 'Submit Sheet'}
+                {submitting ? 'Submitting...' : 'Submit Sheet'}
               </button>
-            </div>
-            
-            {/* Debug information */}
-            <div className="mt-2 small text-muted">
-              <strong>Debug Info:</strong> 
-              Submit Enabled: {submitEnabled ? 'Yes' : 'No'} | 
-              Time Remaining: {timeRemaining}s | 
-              Assignment Status: {sheet?.assignment_status || 'Unknown'} | 
-              Sheet Status: {sheet?.status || 'Unknown'} | 
-              Assigned At: {sheet?.assigned_at || 'Not set'} | 
-              Submitting: {submitting ? 'Yes' : 'No'} | 
-              Update Mode: {isUpdateMode ? 'Yes' : 'No'}
             </div>
           </div>
 
@@ -877,14 +807,6 @@ const TeamSheetEditor = () => {
                 className="btn-close" 
                 onClick={() => setError('')}
               ></button>
-            </div>
-          )}
-
-          {!submitEnabled && timeRemaining > 0 && sheet.assignment_status !== 'completed' && (
-            <div className="alert alert-info" role="alert">
-              <i className="fas fa-clock me-2"></i>
-              <strong>Submit Timer:</strong> You can submit this sheet in <strong>{timeRemaining} seconds</strong>. 
-              Use this time to review and complete your responses.
             </div>
           )}
 
@@ -909,7 +831,7 @@ const TeamSheetEditor = () => {
             <ul className="mb-0 mt-2">
               <li>When <strong>"Deployed in KE?"</strong> is set to <strong>"No"</strong>, all other fields will automatically be marked as "N/A"</li>
               <li><strong>Risk Level</strong> and <strong>CVE</strong> are read-only and determined by the source data</li>
-              <li><strong>Location/Site</strong> field is only available when deployed in KE</li>
+              <li><strong>Site</strong> field is only available when deployed in KE - add every site where this product is deployed (e.g. a Distribution team may add several)</li>
               <li><strong>Vendor Contact Date</strong> appears only when "Vendor Contacted" is "Yes"</li>
               <li><strong>Estimated Time</strong> appears only when "Compensatory Controls Provided" is "Yes"</li>
               <li>Date fields will only appear when their prerequisite conditions are met</li>
@@ -964,6 +886,7 @@ const TeamSheetEditor = () => {
                       >
                         Deployed in KE {sortConfig.column === 'deployed' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
                       </th>
+                      <th style={{minWidth: '160px'}}>Site</th>
                       <th
                         style={{ minWidth: '200px', cursor: 'pointer' }}
                         onClick={() => handleSort('impl_date')}
@@ -982,6 +905,7 @@ const TeamSheetEditor = () => {
                       <th style={{minWidth: '100px'}}>Month/Year</th>
                     </tr>
                     <tr>
+                      <th></th>
                       <th></th>
                       <th></th>
                       <th></th>
@@ -1069,19 +993,22 @@ const TeamSheetEditor = () => {
                             <option value="Y">Yes</option>
                             <option value="N">No</option>
                           </select>
-                          {responses[entry.original_entry_id]?.deployed_in_ke === 'Y' && (
-                            <input
-                              type="text"
-                              className="form-control form-control-sm mt-1"
-                              value={responses[entry.original_entry_id]?.site || entry.location || ''}
-                              onChange={(e) => handleResponseChange(entry.original_entry_id, 'site', e.target.value)}
+                        </td>
+
+                        {/* Site(s) - only applicable when deployed in KE */}
+                        <td>
+                          {responses[entry.original_entry_id]?.deployed_in_ke === 'N' ? (
+                            <span className="text-muted small">N/A</span>
+                          ) : (
+                            <TagInput
+                              value={responses[entry.original_entry_id]?.sites || []}
+                              onChange={(sites) => handleResponseChange(entry.original_entry_id, 'sites', sites)}
                               disabled={sheet.assignment_status === 'completed'}
-                              placeholder="Site"
-                              style={{fontSize: '0.8rem'}}
+                              placeholder="Add site..."
                             />
                           )}
                         </td>
-                        
+
                         {/* Patching (Est. Release Date & Implementation Date) */}
                         <td>
                           <div className="d-flex gap-1">
@@ -1218,6 +1145,7 @@ const TeamSheetEditor = () => {
                                 <option value="">Select Status</option>
                                 <option value="Not Started">Not Started</option>
                                 <option value="In Progress">In Progress</option>
+                                <option value="Blocked">Blocked</option>
                                 <option value="Completed">Completed</option>
                               </select>
                               {sheet.assignment_status === 'completed' && (

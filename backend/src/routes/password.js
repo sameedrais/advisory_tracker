@@ -2,6 +2,7 @@ const express = require('express');
 const bcrypt = require('bcrypt');
 const router = express.Router();
 const { requireAuth, requireRole } = require('../middlewares/auth');
+const { authLimiter } = require('../middlewares/rateLimit');
 const db = require('../config/db');
 
 /**
@@ -9,7 +10,7 @@ const db = require('../config/db');
  * @desc Allow users to change their own password
  * @access Private
  */
-router.put('/change', requireAuth, async (req, res) => {
+router.put('/change', authLimiter, requireAuth, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
     const userId = req.user.id;

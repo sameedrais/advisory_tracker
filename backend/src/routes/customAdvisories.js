@@ -23,8 +23,26 @@ const storage = multer.diskStorage({
   }
 });
 
+// Previously had no fileFilter at all - any file type (including
+// executables/scripts) could be attached to an advisory and later
+// downloaded by any authenticated user via GET /:id/download. Restrict to
+// common, non-executable document/attachment types.
+const allowedAdvisoryExtensions = [
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.csv',
+  '.ppt', '.pptx', '.txt', '.png', '.jpg', '.jpeg', '.gif', '.zip'
+];
+
+const advisoryFileFilter = (req, file, cb) => {
+  const fileExtension = path.extname(file.originalname).toLowerCase();
+  if (!allowedAdvisoryExtensions.includes(fileExtension)) {
+    return cb(new Error('Invalid file type for an advisory attachment.'), false);
+  }
+  cb(null, true);
+};
+
 const upload = multer({
   storage: storage,
+  fileFilter: advisoryFileFilter,
   limits: { fileSize: 50 * 1024 * 1024 } // 50MB limit
 });
 

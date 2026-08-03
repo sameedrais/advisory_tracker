@@ -12,16 +12,6 @@ const sheetController = {
     }
   },
 
-  // Get all sheets with team status (Admin only)
-  async getAllSheetsWithTeamStatus(req, res) {
-    try {
-      const sheets = await SheetService.getAllSheetsWithTeamStatus();
-      res.json(sheets);
-    } catch (error) {
-      res.status(500).json({ error: error.message });
-    }
-  },
-
   // Get detailed team sheet data (Admin only)
   async getTeamSheetData(req, res) {
     try {
@@ -29,11 +19,14 @@ const sheetController = {
       
       console.log('🔄 getTeamSheetData called with:', { id, teamKey });
       
-      // Get team ID from database based on team name/key
+      // Get team ID from database based on team name/key. Exact
+      // case-insensitive match only - a substring LIKE here would risk
+      // matching the wrong team if one team's name is ever a substring of
+      // another's (e.g. a future "IT Security" team would match teamKey
+      // "IT"), and every caller already passes the exact team name.
       const db = require('../config/db');
       const team = await db('teams')
-        .where('name', 'like', `%${teamKey}%`)
-        .orWhere('name', 'ilike', teamKey)
+        .whereRaw('LOWER(name) = LOWER(?)', [teamKey])
         .first();
       
       console.log('🔍 Found team:', team);
@@ -47,8 +40,7 @@ const sheetController = {
       console.log('🔍 Using team ID:', { teamKey, teamId, teamName: team.name });
       
       console.log('📞 Calling SheetService.getTeamSheetData...');
-      const applyProductFilter = !(req.user?.role === 'admin' && req.query.unfiltered === 'true');
-      const teamData = await SheetService.getTeamSheetData(id, teamId, false, applyProductFilter);
+      const teamData = await SheetService.getTeamSheetData(id, teamId, false);
       console.log('✅ SheetService.getTeamSheetData returned:', teamData ? 'success' : 'null');
       
       res.json(teamData);
@@ -297,18 +289,6 @@ const sheetController = {
     }
   },
 
-  // Export sheet data (Admin only)
-  async exportSheetData(req, res) {
-    try {
-      const { id } = req.params;
-      const data = await SheetService.exportSheetData(id);
-      res.json(data);
-    } catch (error) {
-      const statusCode = error.message === 'Sheet not found' ? 404 : 500;
-      res.status(statusCode).json({ error: error.message });
-    }
-  },
-
   // Get current month sheets
   async getCurrentMonthSheets(req, res) {
     try {
@@ -483,8 +463,19 @@ const sheetController = {
   async getTeamSheetDataById(req, res) {
     try {
       const { id, teamId } = req.params;
-      const applyProductFilter = !(req.user?.role === 'admin' && req.query.unfiltered === 'true');
-      const teamData = await SheetService.getTeamSheetData(id, parseInt(teamId), false, applyProductFilter);
+      const requestedTeamId = parseInt(teamId);
+
+      // This route is gated by requireAnyPermission(['read_sheets','fill_sheets']),
+      // and 'fill_sheets' is held by every ordinary team member - without this
+      // check, any team member could read another team's sheet responses
+      // (status, comments, vendor contact info, etc.) just by changing
+      // :teamId in the URL (IDOR/BOLA). Only a true admin may cross teams here;
+      // team leads/members are scoped to their own team_id like everywhere else.
+      if (req.user.role !== 'admin' && req.user.team_id !== requestedTeamId) {
+        return res.status(403).json({ error: "Access denied. You can only view your own team's data." });
+      }
+
+      const teamData = await SheetService.getTeamSheetData(id, requestedTeamId, false);
       res.json(teamData);
     } catch (error) {
       const statusCode = error.message === 'Sheet not found' ? 404 : 500;
@@ -515,8 +506,7 @@ const sheetController = {
         var teamId = team.id;
       }
 
-      const applyProductFilter = !(req.user?.role === 'admin' && req.query.unfiltered === 'true');
-      const teamData = await SheetService.getTeamSheetData(id, teamId, false, applyProductFilter);
+      const teamData = await SheetService.getTeamSheetData(id, teamId, false);
       res.json(teamData);
     } catch (error) {
       const statusCode = error.message === 'Sheet not found' ? 404 : 500;

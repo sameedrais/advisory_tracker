@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import sheetService from '../../services/sheetService';
 import authService from '../../services/authService';
 import apiClient from '../../services/api';
+import PageHeader from '../common/PageHeader';
 
 const SheetUpload = () => {
   const [file, setFile] = useState(null);
@@ -207,9 +208,9 @@ const SheetUpload = () => {
   const handleDeleteAllEntries = async () => {
     // Show confirmation dialog
     const confirmed = window.confirm(
-      'Are you sure you want to delete ALL sheet entries from the database? This action cannot be undone.'
+      'Are you sure you want to delete ALL sheets and their entries from the database? This action cannot be undone.'
     );
-    
+
     if (!confirmed) {
       return;
     }
@@ -220,16 +221,17 @@ const SheetUpload = () => {
 
     try {
       const response = await apiClient.delete('/sheet-entries/all');
-      
+      const { deletedCount, deletedSheets } = response.data;
+
       toast.success(
-        `Successfully deleted ${response.data.deletedCount} entries from the database`,
+        `Successfully deleted ${deletedSheets} sheets (${deletedCount} entries) from the database`,
         {
           position: "top-right",
           autoClose: 5000,
         }
       );
-      
-      setSuccess(`Database cleaned! Deleted ${response.data.deletedCount} entries.`);
+
+      setSuccess(`Database cleaned! Deleted ${deletedSheets} sheets and ${deletedCount} entries.`);
       
     } catch (error) {
       console.error('Error deleting all entries:', error);
@@ -249,18 +251,19 @@ const SheetUpload = () => {
     <div className="container-fluid p-4">
       <div className="row">
         <div className="col-lg-8 offset-lg-2">
-          <div className="d-flex justify-content-between align-items-center mb-4">
-            <div>
-              <h1 className="h3 mb-0">Upload Sheet</h1>
-              <p className="text-muted">Upload Excel or CSV files to add advisory entries</p>
-            </div>
-            <button 
-              className="btn btn-outline-secondary"
-              onClick={() => navigate('/dashboard')}
-            >
-              <i className="fas fa-arrow-left me-2"></i>Back to Dashboard
-            </button>
-          </div>
+          <PageHeader
+            icon="fas fa-upload"
+            title="Upload Sheet"
+            subtitle="Upload Excel or CSV files to add advisory entries"
+            actions={(
+              <button
+                className="btn btn-outline-secondary"
+                onClick={() => navigate('/dashboard')}
+              >
+                <i className="fas fa-arrow-left me-2"></i>Back to Dashboard
+              </button>
+            )}
+          />
 
           {/* Database Cleanup Section - Only for Admins */}
           {canUpload() && (

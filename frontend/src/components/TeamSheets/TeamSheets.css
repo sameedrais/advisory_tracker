@@ -1,0 +1,332 @@
+/* My Sheets - a dense, scannable "workspace list" (closer to an issue
+   tracker than a card grid), since this page is about managing/reviewing
+   sheets, not browsing content. Deliberately different composition from
+   the News Board's editorial card grid. */
+
+.my-sheets-page {
+  padding: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  color: var(--text);
+}
+
+.my-sheets-header {
+  margin-bottom: 20px;
+}
+
+.my-sheets-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+  margin-bottom: 8px;
+}
+
+.my-sheets-header h1 {
+  margin: 0 0 4px;
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.my-sheets-header p {
+  margin: 0;
+  color: var(--muted-text);
+  font-size: 0.95rem;
+}
+
+/* ---------- Toolbar ---------- */
+.my-sheets-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px 8px 8px 4px;
+  margin-bottom: 20px;
+}
+
+.my-sheets-tabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.my-sheets-tab {
+  background: none;
+  border: none;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.87rem;
+  font-weight: 600;
+  color: var(--muted-text);
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.my-sheets-tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.my-sheets-tab.active {
+  background: rgba(var(--primary-rgb), 0.12);
+  color: var(--primary);
+}
+
+.my-sheets-tab-count {
+  background: var(--surface-2);
+  color: var(--muted-text);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.my-sheets-tab.active .my-sheets-tab-count {
+  background: rgba(var(--primary-rgb), 0.18);
+  color: var(--primary);
+}
+
+.my-sheets-filters {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-right: 6px;
+}
+
+.my-sheets-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.my-sheets-search i {
+  position: absolute;
+  left: 12px;
+  color: var(--muted-text);
+  font-size: 0.85rem;
+}
+
+.my-sheets-search input {
+  padding: 8px 12px 8px 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.87rem;
+  min-width: 200px;
+}
+
+.my-sheets-search input:focus {
+  outline: none;
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.my-sheets-sort {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.87rem;
+}
+
+/* ---------- List ---------- */
+.my-sheets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.my-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid transparent;
+  border-radius: 14px;
+  padding: 16px 18px;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.my-sheet-row:hover {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  transform: translateY(-1px);
+}
+
+.my-sheet-row.tone-completed { border-left-color: var(--success); }
+.my-sheet-row.tone-in_progress { border-left-color: var(--primary); }
+.my-sheet-row.tone-assigned { border-left-color: var(--warning); }
+
+.my-sheet-month {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.my-sheet-month-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.my-sheet-year {
+  font-size: 0.75rem;
+  color: var(--muted-text);
+}
+
+.my-sheet-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.my-sheet-main h5 {
+  margin: 0 0 6px;
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-sheet-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.8rem;
+  color: var(--muted-text);
+}
+
+.my-sheet-meta i {
+  margin-right: 4px;
+}
+
+.my-sheet-file {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-sheet-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.my-sheet-status-pill.tone-completed { background: rgba(34, 197, 94, 0.14); color: var(--success); }
+.my-sheet-status-pill.tone-in_progress { background: rgba(var(--primary-rgb), 0.14); color: var(--primary); }
+.my-sheet-status-pill.tone-assigned { background: rgba(var(--warning-rgb), 0.16); color: var(--warning); }
+
+.my-sheet-status-pill.tone-in_progress i {
+  animation: my-sheets-spin 3s linear infinite;
+}
+
+@keyframes my-sheets-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.my-sheet-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ---------- Skeleton loading state ---------- */
+.my-sheets-skeleton-header,
+.my-sheets-skeleton-toolbar,
+.my-sheets-skeleton-row {
+  border-radius: 14px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface) 37%, var(--surface-2) 63%);
+  background-size: 400% 100%;
+  animation: my-sheets-shimmer 1.4s ease infinite;
+  border: 1px solid var(--border);
+}
+
+.my-sheets-skeleton-header { height: 64px; margin-bottom: 20px; }
+.my-sheets-skeleton-toolbar { height: 56px; margin-bottom: 20px; }
+.my-sheets-skeleton-list { display: flex; flex-direction: column; gap: 10px; }
+.my-sheets-skeleton-row { height: 84px; }
+
+@keyframes my-sheets-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 900px) {
+  .my-sheet-row {
+    flex-wrap: wrap;
+  }
+
+  .my-sheet-status-pill {
+    order: 3;
+  }
+
+  .my-sheet-actions {
+    order: 4;
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .my-sheets-page {
+    padding: 16px;
+  }
+
+  .my-sheets-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .my-sheets-filters {
+    flex-direction: column;
+  }
+
+  .my-sheets-search input,
+  .my-sheets-sort {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .my-sheet-month {
+    display: none;
+  }
+
+  .my-sheet-actions .btn {
+    flex: 1;
+  }
+}

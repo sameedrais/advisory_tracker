@@ -12,7 +12,20 @@ class User extends BaseModel {
     return db(this.tableName)
       .leftJoin('roles', 'users.role_id', 'roles.id')
       .select(
-        'users.*',
+        // Explicit column list - never users.* here, since that leaks
+        // password_hash straight into API responses (login, profile,
+        // GET /users/:id all go through this).
+        'users.id',
+        'users.username',
+        'users.email',
+        'users.first_name',
+        'users.last_name',
+        'users.role_id',
+        'users.team_id',
+        'users.is_active',
+        'users.last_login',
+        'users.created_at',
+        'users.updated_at',
         'roles.name as role_name',
         'roles.description as role_description'
       )

@@ -6,6 +6,9 @@ import sheetService from '../../services/sheetService';
 import userService from '../../services/userService';
 import apiClient from '../../services/api';
 import CISAReportGenerator from './CISAReportGenerator';
+import PageHeader from '../common/PageHeader';
+import LoadingSpinner from '../common/LoadingSpinner';
+import '../common/DashboardWidgets.css';
 import './EnhancedAdminDashboard.css';
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
@@ -218,34 +221,32 @@ const EnhancedAdminDashboard = ({ user }) => {
 
   if (loading) {
     return (
-      <div className="enhanced-admin-dashboard">
+      <div className="dashboard-page">
         <div className="loading-container">
-          <div className="spinner-border text-primary" role="status">
-            <span className="visually-hidden">Loading...</span>
-          </div>
-          <p className="mt-3">Loading dashboard...</p>
+          <LoadingSpinner label="Loading dashboard..." size="lg" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="enhanced-admin-dashboard">
+    <div className="dashboard-page">
       {/* Header */}
-      <div className="dashboard-header">
-        <div>
-          <h1>Admin Dashboard</h1>
-          <p className="text-muted">Welcome back, {user?.first_name || user?.email}</p>
-        </div>
-        <div className="header-actions">
-          <Link to="/upload" className="btn btn-primary">
-            <i className="fas fa-upload me-2"></i>Upload Sheet
-          </Link>
-          <Link to="/admin/users" className="btn btn-outline-primary">
-            <i className="fas fa-users me-2"></i>Manage Users
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        icon="fas fa-tachometer-alt"
+        title="Admin Dashboard"
+        subtitle={`Welcome back, ${user?.first_name || user?.email}`}
+        actions={(
+          <>
+            <Link to="/upload" className="btn btn-primary">
+              <i className="fas fa-upload me-2"></i>Upload Sheet
+            </Link>
+            <Link to="/admin/users" className="btn btn-outline-primary">
+              <i className="fas fa-users me-2"></i>Manage Users
+            </Link>
+          </>
+        )}
+      />
 
       {error && (
         <div className="alert alert-danger mb-4">

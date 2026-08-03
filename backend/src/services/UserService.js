@@ -13,9 +13,8 @@ class UserService {
     if (!user) {
       throw new Error('User not found');
     }
-    // Remove password from response
-    const { password, ...userWithoutPassword } = user;
-    return userWithoutPassword;
+    // User.findWithRole already excludes password_hash from its column list.
+    return user;
   }
 
   static async createUser(userData, createdBy = null) {
@@ -81,37 +80,57 @@ class UserService {
     return await this.getUserById(newUser.id);
   }
 
-  static async updateUser(id, userData, updatedBy = null) {
+  // Only these plain profile columns can ever be changed through this path.
+  // Anything not on this list (role_id, team_id, is_active, password_hash,
+  // id, created_at, ...) used to pass straight through via `...otherData`,
+  // which is a mass-assignment hole: this same function backs the
+  // self-service "edit my own profile" endpoint, so an ordinary user could
+  // set their own `role_id` to an admin role. Privilege-bearing fields
+  // (role_id, team_id) are only ever applied when the caller explicitly
+  // asserts `allowPrivilegedFields` - i.e. an admin/manager editing someone
+  // else - never on a self-edit.
+  static SELF_EDITABLE_FIELDS = ['username', 'email', 'first_name', 'last_name', 'department'];
+
+  static async updateUser(id, userData, updatedBy = null, { allowPrivilegedFields = false } = {}) {
     // Check if user exists
     const existingUser = await User.findById(id);
     if (!existingUser) {
       throw new Error('User not found');
     }
 
-    const { password, role_id, ...otherData } = userData;
+    const { password, role_id, team_id } = userData;
 
-    // Verify role exists if being updated
-    if (role_id && role_id !== existingUser.role_id) {
-      const role = await Role.findById(role_id);
-      if (!role) {
-        throw new Error('Role not found');
+    const updateData = {};
+    for (const field of this.SELF_EDITABLE_FIELDS) {
+      if (userData[field] !== undefined) {
+        updateData[field] = userData[field];
       }
     }
 
-    // Prepare update data
-    const updateData = {
-      ...otherData,
-      updated_by: updatedBy
-    };
+    if (allowPrivilegedFields) {
+      if (role_id !== undefined) {
+        // Verify role exists if being updated
+        if (role_id !== existingUser.role_id) {
+          const role = await Role.findById(role_id);
+          if (!role) {
+            throw new Error('Role not found');
+          }
+        }
+        updateData.role_id = role_id;
+      }
 
-    // Add role_id if provided
-    if (role_id !== undefined) {
-      updateData.role_id = role_id;
+      if (team_id !== undefined) {
+        updateData.team_id = team_id;
+      }
     }
 
-    // Hash password if provided
+    // Hash password if provided (changing your own password is always allowed)
     if (password) {
       updateData.password_hash = await bcrypt.hash(password, 12);
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return await this.getUserById(id);
     }
 
     await User.update(id, updateData);
@@ -158,26 +177,21 @@ class UserService {
     // Get user permissions
     const permissions = await User.getUserPermissions(user.id);
 
-    console.log(process.env.JWT_SECRET)
-
     // Generate JWT token
     const token = jwt.sign(
-      { 
+      {
         userId: user.id,
         email: user.email,
-        role: userWithRole.role_name 
+        role: userWithRole.role_name
       },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
 
-    // Remove password from user object
-    const { password: _, ...userWithoutPassword } = userWithRole;
-
     return {
       token,
       user: {
-        ...userWithoutPassword,
+        ...userWithRole, // already excludes password_hash (see User.findWithRole)
         role: userWithRole.role_name, // Add explicit role field for frontend compatibility
         permissions: permissions.map(p => p.name)
       }
@@ -198,12 +212,22 @@ class UserService {
   }
 
   static async changeUserStatus(id, status, updatedBy = null) {
+    // The users table only has a boolean `is_active` column - there is no
+    // `status` column (this previously wrote to one that doesn't exist,
+    // which made every call fail). 'active' maps to true; 'inactive' and
+    // 'suspended' both map to false, since there's no separate tri-state.
     const allowedStatuses = ['active', 'inactive', 'suspended'];
     if (!allowedStatuses.includes(status)) {
       throw new Error('Invalid status');
     }
 
-    return await this.updateUser(id, { status }, updatedBy);
+    const existingUser = await User.findById(id);
+    if (!existingUser) {
+      throw new Error('User not found');
+    }
+
+    await User.update(id, { is_active: status === 'active' });
+    return await this.getUserById(id);
   }
 }
 

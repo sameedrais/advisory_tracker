@@ -30,65 +30,53 @@ const DashboardBulletin = () => {
     return text.substring(0, maxLength) + '...';
   };
 
-  const handleReadMore = async (id) => {
-    try {
-      await customAdvisoryService.trackView(id);
-    } catch (e) {
-      console.error('Failed to track view', e);
-    }
+  const handleReadMore = (id) => {
+    // The view itself is tracked by AdvisoryDetails on mount - tracking it
+    // again here as well would double-count every click-through.
     navigate(`/news-board/${id}`);
   };
 
   return (
-    <div className="card h-100 bulletin-widget">
-      <div className="card-header d-flex justify-content-between align-items-center">
-        <h5 className="mb-0">
-          <i className="fas fa-bullhorn me-2 text-primary"></i>
-          Latest Security Bulletins
-        </h5>
-        <button 
-          className="btn btn-sm btn-outline-primary"
-          onClick={() => navigate('/news-board')}
-        >
-          View All
+    <div className="bulletin-feed-panel">
+      <div className="team-panel-header">
+        <h3>
+          <i className="fas fa-bullhorn me-2"></i>
+          Security Bulletins
+        </h3>
+        <button className="team-panel-link" onClick={() => navigate('/news-board')}>
+          View all <i className="fas fa-arrow-right ms-1"></i>
         </button>
       </div>
-      <div className="card-body p-0">
+
+      <div className="bulletin-feed-body">
         {loading ? (
           <div className="p-4 text-center">
             <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
           </div>
         ) : advisories.length === 0 ? (
-          <div className="p-4 text-center text-muted">
-            <p className="mb-0">No active bulletins at this time.</p>
+          <div className="bulletin-feed-empty">
+            <i className="fas fa-check-circle"></i>
+            <p>No active bulletins at this time.</p>
           </div>
         ) : (
-          <div className="list-group list-group-flush">
+          <div className="bulletin-feed-timeline">
             {advisories.map(advisory => (
-              <button 
+              <button
                 key={advisory.id}
-                className="list-group-item list-group-item-action p-3 bulletin-item"
+                className="bulletin-feed-item"
                 onClick={() => handleReadMore(advisory.id)}
               >
-                <div className="d-flex w-100 justify-content-between mb-1">
-                  <h6 className="mb-1 fw-bold text-truncate me-2">{advisory.title}</h6>
-                  <small className="text-muted text-nowrap">
-                    {new Date(advisory.created_at).toLocaleDateString()}
-                  </small>
+                <span className="bulletin-feed-dot"></span>
+                <div className="bulletin-feed-content">
+                  <div className="bulletin-feed-top">
+                    <h6>{advisory.title}</h6>
+                    <time>{new Date(advisory.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>
+                  </div>
+                  <p>{truncateText(advisory.exec_summary, 110)}</p>
+                  {advisory.affected_products && (
+                    <span className="bulletin-feed-tag">{truncateText(advisory.affected_products, 30)}</span>
+                  )}
                 </div>
-                <p className="mb-2 text-muted small" style={{
-                  display: '-webkit-box',
-                  WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden'
-                }}>
-                  {advisory.exec_summary}
-                </p>
-                {advisory.affected_products && (
-                  <span className="badge bg-secondary opacity-75">
-                    {truncateText(advisory.affected_products, 30)}
-                  </span>
-                )}
               </button>
             ))}
           </div>

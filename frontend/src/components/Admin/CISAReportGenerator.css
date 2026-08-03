@@ -5,8 +5,7 @@
   min-height: 100vh;
 }
 
-.cisa-report-generator.theme-dark { background: var(--bg); color: var(--text); }
-.cisa-report-generator.theme-light { background: var(--bg); color: var(--text); }
+.cisa-report-generator { background: var(--bg); color: var(--text); }
 
 .cisa-header {
   background: var(--surface);
@@ -15,11 +14,6 @@
   padding: 2rem;
   margin-bottom: 2rem;
   border: 1px solid var(--border);
-}
-
-.theme-light .cisa-header {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
 }
 
 .cisa-header-content h2 {
@@ -48,11 +42,6 @@
   padding: 2rem;
   margin-bottom: 2rem;
   border: 1px solid var(--border);
-}
-
-.theme-light .cisa-form-container {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
 }
 
 .cisa-form {
@@ -92,24 +81,13 @@
   backdrop-filter: blur(10px);
 }
 
-.theme-light .cisa-select {
-  border-color: #e5e7eb;
-  background: #ffffff;
-  color: #111827;
-}
-
 .cisa-select:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.2);
 }
 
 .cisa-select option { background: var(--surface); color: var(--text); }
-
-.theme-light .cisa-select option {
-  background: #ffffff;
-  color: #111827;
-}
 
 .cisa-actions {
   grid-column: 1 / -1;
@@ -134,11 +112,6 @@
   justify-content: center;
   backdrop-filter: blur(10px);
   border: 2px solid transparent;
-}
-
-.theme-light .cisa-btn {
-  background: #111827;
-  color: #ffffff;
 }
 
 .cisa-btn:disabled {
@@ -186,18 +159,15 @@
   backdrop-filter: blur(10px);
 }
 
-.theme-light .cisa-preview {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-}
-
 .cisa-preview-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 1.5rem;
   padding-bottom: 1rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  /* Was a hardcoded white-based rgba border - nearly invisible against a
+     light-theme surface (only ever looked right on a dark background). */
+  border-bottom: 1px solid var(--border);
 }
 
 .cisa-preview-header h3 {
@@ -245,13 +215,10 @@
   padding: 1.5rem;
   transition: all 0.3s ease;
 }
-.theme-light .cisa-advisory-item {
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
-}
-
 .cisa-advisory-item:hover {
-  background: rgba(255, 255, 255, 0.08);
+  /* Was a hardcoded white-based rgba tint - barely perceptible against a
+     light-theme card (only ever read as a "hover lightening" on dark). */
+  background: rgba(var(--primary-rgb), 0.06);
   transform: translateY(-2px);
   box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
 }
@@ -276,10 +243,6 @@
   color: var(--muted-text);
   font-size: 0.9rem;
   font-weight: 500;
-}
-
-.theme-light .advisory-date {
-  color: #4b5563;
 }
 
 .advisory-title {
@@ -320,7 +283,8 @@
   text-align: center;
   padding: 3rem;
   font-size: 1.1rem;
-  color: rgba(255, 255, 255, 0.8);
+  /* Was a hardcoded white-based rgba - nearly invisible in light theme. */
+  color: var(--muted-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -333,11 +297,6 @@
   border-radius: 20px;
   padding: 2rem;
   border: 1px solid var(--border);
-}
-
-.theme-light .cisa-info {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
 }
 
 .cisa-info h4 {

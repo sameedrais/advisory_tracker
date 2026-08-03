@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
+import PageHeader from '../common/PageHeader';
 
 const Filters = () => {
   const [filters, setFilters] = useState({
@@ -10,7 +11,8 @@ const Filters = () => {
     deployed_in_ke: '',
     vendor: '',
     source: '',
-    cve: ''
+    cve: '',
+    site: ''
   });
   const [filteredEntries, setFilteredEntries] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -67,7 +69,8 @@ const Filters = () => {
       deployed_in_ke: '',
       vendor: '',
       source: '',
-      cve: ''
+      cve: '',
+      site: ''
     });
     setFilteredEntries([]);
   };
@@ -92,26 +95,27 @@ const Filters = () => {
     <div className="container-fluid p-4">
       <div className="row">
         <div className="col-12">
-          <div className="d-flex justify-content-between align-items-center mb-4">
-            <div>
-              <h1 className="h3 mb-0">Advanced Filters</h1>
-              <p className="text-muted">Filter entries based on multiple criteria</p>
-            </div>
-            <div>
-              <button 
-                className="btn btn-outline-secondary me-2"
-                onClick={() => navigate('/dashboard')}
-              >
-                <i className="fas fa-arrow-left me-2"></i>Back
-              </button>
-              <button 
-                className="btn btn-primary"
-                onClick={() => navigate('/entries')}
-              >
-                <i className="fas fa-list me-2"></i>View All Entries
-              </button>
-            </div>
-          </div>
+          <PageHeader
+            icon="fas fa-filter"
+            title="Advanced Filters"
+            subtitle="Filter entries based on multiple criteria"
+            actions={(
+              <>
+                <button
+                  className="btn btn-outline-secondary"
+                  onClick={() => navigate('/dashboard')}
+                >
+                  <i className="fas fa-arrow-left me-2"></i>Back
+                </button>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => navigate('/admin/all-entries')}
+                >
+                  <i className="fas fa-list me-2"></i>View All Entries
+                </button>
+              </>
+            )}
+          />
 
           {error && (
             <div className="alert alert-danger" role="alert">
@@ -181,7 +185,7 @@ const Filters = () => {
               </div>
 
               <div className="row mb-3">
-                <div className="col-md-4">
+                <div className="col-md-3">
                   <label className="form-label">Vendor</label>
                   <input
                     type="text"
@@ -191,7 +195,7 @@ const Filters = () => {
                     onChange={(e) => handleFilterChange('vendor', e.target.value)}
                   />
                 </div>
-                <div className="col-md-4">
+                <div className="col-md-3">
                   <label className="form-label">Source</label>
                   <input
                     type="text"
@@ -201,7 +205,7 @@ const Filters = () => {
                     onChange={(e) => handleFilterChange('source', e.target.value)}
                   />
                 </div>
-                <div className="col-md-4">
+                <div className="col-md-3">
                   <label className="form-label">CVE</label>
                   <input
                     type="text"
@@ -209,6 +213,16 @@ const Filters = () => {
                     placeholder="Enter CVE number..."
                     value={filters.cve}
                     onChange={(e) => handleFilterChange('cve', e.target.value)}
+                  />
+                </div>
+                <div className="col-md-3">
+                  <label className="form-label">Site</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Enter site name..."
+                    value={filters.site}
+                    onChange={(e) => handleFilterChange('site', e.target.value)}
                   />
                 </div>
               </div>
@@ -262,6 +276,7 @@ const Filters = () => {
                         <th>Risk Level</th>
                         <th>CVE</th>
                         <th>Deployed in KE</th>
+                        <th>Site(s)</th>
                         <th>Month/Year</th>
                       </tr>
                     </thead>
@@ -286,6 +301,9 @@ const Filters = () => {
                             <span className={`badge ${entry.deployed_in_ke === 'Yes' || entry.deployed_in_ke === 'Y' ? 'bg-success' : entry.deployed_in_ke === 'No' || entry.deployed_in_ke === 'N' ? 'bg-danger' : 'bg-secondary'}`}>
                               {entry.deployed_in_ke === 'Y' ? 'Yes' : entry.deployed_in_ke === 'N' ? 'No' : entry.deployed_in_ke || 'Unknown'}
                             </span>
+                          </td>
+                          <td>
+                            {Array.isArray(entry.sites) && entry.sites.length > 0 ? entry.sites.join(', ') : 'N/A'}
                           </td>
                           <td>
                             {entry.month && entry.year ? (

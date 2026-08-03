@@ -65,60 +65,60 @@ router.get('/unread-count', auth, async (req, res) => {
 
 /**
  * @route PUT /api/notifications/:id/read
- * @desc Mark a notification as read (deletes it)
+ * @desc Mark a notification as read (stays visible, styled as read)
  * @access Private
  */
 router.put('/:id/read', auth, async (req, res) => {
     try {
         const { id } = req.params;
-        
+
         if (req.user.role === 'admin') {
-            // For admins, delete any notification
+            // For admins, mark any of their own notifications read
             await db('notifications')
                 .where({ id: id, admin_id: req.user.id })
-                .del();
+                .update({ read_at: db.fn.now(), is_read: true });
         } else {
-            // For users, only delete patching reminder notifications
+            // For users, only patching reminder notifications apply
             await NotificationService.markAsRead(id, req.user.id);
         }
-        
+
         res.json({
-            message: 'Notification marked as read and removed'
+            message: 'Notification marked as read'
         });
     } catch (error) {
         console.error('Error marking notification as read:', error);
-        res.status(500).json({ 
-            message: 'Failed to mark notification as read', 
-            error: error.message 
+        res.status(500).json({
+            message: 'Failed to mark notification as read',
+            error: error.message
         });
     }
 });
 
 /**
  * @route PUT /api/notifications/read-all
- * @desc Mark all notifications as read for the user (deletes them)
+ * @desc Mark all notifications as read for the user (stay visible, styled as read)
  * @access Private
  */
 router.put('/read-all', auth, async (req, res) => {
     try {
         if (req.user.role === 'admin') {
-            // For admins, delete all unread notifications
+            // For admins, mark all their unread notifications read
             await db('notifications')
                 .where({ admin_id: req.user.id, read_at: null })
-                .del();
+                .update({ read_at: db.fn.now(), is_read: true });
         } else {
-            // For users, only delete patching reminder notifications
+            // For users, only patching reminder notifications apply
             await NotificationService.markAllAsRead(req.user.id);
         }
-        
+
         res.json({
-            message: 'All notifications marked as read and removed'
+            message: 'All notifications marked as read'
         });
     } catch (error) {
         console.error('Error marking all notifications as read:', error);
-        res.status(500).json({ 
-            message: 'Failed to mark all notifications as read', 
-            error: error.message 
+        res.status(500).json({
+            message: 'Failed to mark all notifications as read',
+            error: error.message
         });
     }
 });

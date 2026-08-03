@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../../services/api';
+import PageHeader from '../common/PageHeader';
 import './AllEntriesView.css';
 
 const AllEntriesView = () => {
@@ -9,7 +10,8 @@ const AllEntriesView = () => {
   const [error, setError] = useState('');
   const [filters, setFilters] = useState({
     deployedInKE: 'all',
-    status: 'all'
+    status: 'all',
+    site: ''
   });
   const [stats, setStats] = useState({
     total: 0,
@@ -67,6 +69,14 @@ const AllEntriesView = () => {
     // Filter by Status
     if (filters.status !== 'all') {
       filtered = filtered.filter(entry => entry.status === filters.status);
+    }
+
+    // Filter by Site (matches any site in the entry's sites array)
+    if (filters.site.trim()) {
+      const siteLower = filters.site.trim().toLowerCase();
+      filtered = filtered.filter(entry =>
+        Array.isArray(entry.sites) && entry.sites.some(s => s.toLowerCase().includes(siteLower))
+      );
     }
 
     setFilteredEntries(filtered);
@@ -129,18 +139,12 @@ const AllEntriesView = () => {
   return (
     <div className="all-entries-container">
       {/* Header */}
-      <div className="entries-header">
-        <div className="header-content">
-          <h2>
-            <i className="fas fa-list-alt me-2"></i>
-            All Entries Overview
-          </h2>
-          <p className="text-muted">
-            View and filter all entries submitted by all teams across all sheets
-          </p>
-        </div>
-        <div className="header-actions">
-          <button 
+      <PageHeader
+        icon="fas fa-list-alt"
+        title="All Entries Overview"
+        subtitle="View and filter all entries submitted by all teams across all sheets"
+        actions={(
+          <button
             className="btn btn-outline-primary"
             onClick={fetchAllEntries}
             disabled={loading}
@@ -148,8 +152,8 @@ const AllEntriesView = () => {
             <i className="fas fa-sync-alt me-1"></i>
             Refresh
           </button>
-        </div>
-      </div>
+        )}
+      />
 
       {/* Statistics Cards */}
       <div className="stats-grid">
@@ -256,13 +260,27 @@ const AllEntriesView = () => {
             </select>
           </div>
           <div className="filter-group">
+            <label htmlFor="siteFilter" className="form-label">
+              <i className="fas fa-map-marker-alt me-1"></i>
+              Site
+            </label>
+            <input
+              id="siteFilter"
+              type="text"
+              className="form-control"
+              placeholder="Search site..."
+              value={filters.site}
+              onChange={(e) => handleFilterChange('site', e.target.value)}
+            />
+          </div>
+          <div className="filter-group">
             <label className="form-label">
               <i className="fas fa-times me-1"></i>
               Clear Filters
             </label>
             <button
               className="btn btn-outline-secondary w-100"
-              onClick={() => setFilters({ deployedInKE: 'all', status: 'all' })}
+              onClick={() => setFilters({ deployedInKE: 'all', status: 'all', site: '' })}
             >
               Clear All
             </button>
@@ -283,6 +301,7 @@ const AllEntriesView = () => {
                 <th>Vendor</th>
                 <th>Risk Level</th>
                 <th>Deployed in KE?</th>
+                <th>Site(s)</th>
                 <th>Status</th>
                 <th>Updated</th>
                 <th>Actions</th>
@@ -291,7 +310,9 @@ const AllEntriesView = () => {
             <tbody>
               {filteredEntries.length > 0 ? (
                 filteredEntries.map((entry) => (
-                  <tr key={entry.id} className="entry-row">
+                  // Backend now returns one row per (entry x team) - entry.id
+                  // repeats once per team, so it alone is not a unique key.
+                  <tr key={`${entry.id}-${entry.team_id ?? 'no-team'}`} className="entry-row">
                     <td>
                       <span className="entry-id">#{entry.id}</span>
                     </td>
@@ -332,6 +353,13 @@ const AllEntriesView = () => {
                       </span>
                     </td>
                     <td>
+                      <span className="site-list">
+                        {entry.deployed_in_ke === 'Y' && Array.isArray(entry.sites) && entry.sites.length > 0
+                          ? entry.sites.join(', ')
+                          : 'N/A'}
+                      </span>
+                    </td>
+                    <td>
                       <span className={`badge bg-${getStatusColor(entry.status)}`}>
                         {entry.status || 'pending'}
                       </span>
@@ -350,11 +378,11 @@ const AllEntriesView = () => {
                         >
                           <i className="fas fa-external-link-alt"></i>
                         </button>
-                        {entry.team_id && (
+                        {entry.team_name && (
                           <button
                             className="btn btn-sm btn-outline-info"
                             title="View Sheet"
-                            onClick={() => window.open(`/admin/team-sheets/${entry.sheet_id}/${entry.team_id}`, '_blank')}
+                            onClick={() => window.open(`/admin/team-sheets/${entry.sheet_id}/${encodeURIComponent(entry.team_name.toLowerCase())}`, '_blank')}
                           >
                             <i className="fas fa-eye"></i>
                           </button>

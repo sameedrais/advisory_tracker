@@ -22,6 +22,10 @@
   --success: var(--brand-green);
   --warning: var(--brand-orange);
   --accent: var(--brand-blue);
+
+  /* RGB triplets for rgba() tints/glows keyed to --primary/--warning above */
+  --primary-rgb: 37, 99, 235;
+  --warning-rgb: 249, 115, 22;
 }
 
 body[data-theme='dark'] {
@@ -36,6 +40,9 @@ body[data-theme='dark'] {
   --success: #22c55e; /* green */
   --warning: #fb923c; /* orange */
   --accent: #60a5fa;
+
+  --primary-rgb: 59, 130, 246;
+  --warning-rgb: 251, 146, 60;
 }
 
 body {

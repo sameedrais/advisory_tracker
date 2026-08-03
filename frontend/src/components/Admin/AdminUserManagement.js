@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { toast } from 'react-toastify';
 import { FaKey } from 'react-icons/fa';
 import apiClient from '../../services/api';
+import PageHeader from '../common/PageHeader';
 
 const AdminUserManagement = () => {
   const [users, setUsers] = useState([]);
@@ -148,25 +149,29 @@ const AdminUserManagement = () => {
     <div className="container-fluid py-4">
       <div className="row">
         <div className="col-12">
-          <div className="d-flex justify-content-between align-items-center mb-4">
-            <h2>User Management</h2>
-            <div className="d-flex gap-2">
-              <button
-                className="btn btn-outline-secondary"
-                onClick={fetchUsers}
-                disabled={loading}
-              >
-                <i className="fas fa-sync-alt me-1"></i>
-                Refresh Data
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => setShowCreateForm(!showCreateForm)}
-              >
-                {showCreateForm ? 'Cancel' : 'Create New User'}
-              </button>
-            </div>
-          </div>
+          <PageHeader
+            icon="fas fa-users-cog"
+            title="User Management"
+            subtitle="Create, edit, and manage user accounts and team assignments"
+            actions={(
+              <>
+                <button
+                  className="btn btn-outline-secondary"
+                  onClick={fetchUsers}
+                  disabled={loading}
+                >
+                  <i className="fas fa-sync-alt me-1"></i>
+                  Refresh Data
+                </button>
+                <button
+                  className="btn btn-primary"
+                  onClick={() => setShowCreateForm(!showCreateForm)}
+                >
+                  {showCreateForm ? 'Cancel' : 'Create New User'}
+                </button>
+              </>
+            )}
+          />
 
           {error && (
             <div className="alert alert-danger" role="alert">

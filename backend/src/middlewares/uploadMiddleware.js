@@ -11,14 +11,22 @@ if (!fs.existsSync(uploadsDir)) {
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    // Create monthly subdirectory
-    const monthYear = req.body.month_year || new Date().toISOString().slice(0, 7);
+    // month_year comes straight from the client's multipart form body and
+    // was previously used unsanitized in path.join() below - a value like
+    // '../../../../somewhere' let a request create/write files outside
+    // uploads/ entirely (CWE-22 path traversal). The only values this
+    // feature ever legitimately produces are strict YYYY-MM; anything else
+    // falls back to the current month instead of being trusted verbatim.
+    const requestedMonthYear = req.body.month_year;
+    const monthYear = /^\d{4}-\d{2}$/.test(requestedMonthYear)
+      ? requestedMonthYear
+      : new Date().toISOString().slice(0, 7);
     const monthDir = path.join(uploadsDir, monthYear);
-    
+
     if (!fs.existsSync(monthDir)) {
       fs.mkdirSync(monthDir, { recursive: true });
     }
-    
+
     cb(null, monthDir);
   },
   filename: function (req, file, cb) {
@@ -30,23 +38,22 @@ const storage = multer.diskStorage({
   }
 });
 
-// File filter for Excel and CSV files
+// File filter for Excel and CSV files. Previously this accepted a file if
+// EITHER the (client-controlled, trivially spoofable) mimetype OR the
+// extension looked right - so a file named "payload.exe" with a forged
+// `Content-Type: text/csv` header passed straight through. Requiring the
+// extension unconditionally means the stored/parsed file must at least be
+// named like a spreadsheet; it's still not content-based validation, but it
+// closes the "any extension + spoofed header" bypass.
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = [
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
-    'application/vnd.ms-excel', // .xls
-    'text/csv', // .csv
-    'application/csv'
-  ];
-  
   const allowedExtensions = ['.xlsx', '.xls', '.csv'];
   const fileExtension = path.extname(file.originalname).toLowerCase();
-  
-  if (allowedTypes.includes(file.mimetype) || allowedExtensions.includes(fileExtension)) {
-    cb(null, true);
-  } else {
-    cb(new Error('Invalid file type. Only Excel (.xlsx, .xls) and CSV files are allowed.'), false);
+
+  if (!allowedExtensions.includes(fileExtension)) {
+    return cb(new Error('Invalid file type. Only Excel (.xlsx, .xls) and CSV files are allowed.'), false);
   }
+
+  cb(null, true);
 };
 
 // Configure upload middleware

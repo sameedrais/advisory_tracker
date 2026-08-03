@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
 import sseService from '../../services/sseService';
-import NotificationPanel from './NotificationPanel';
+import NotificationPanel from '../common/NotificationPanel';
+import '../common/PageHeader.css';
 
 const AdminTeamSheetView = () => {
   const { sheetId, teamKey } = useParams();
@@ -160,7 +161,7 @@ const AdminTeamSheetView = () => {
         (response.vendor_name && response.vendor_name.toLowerCase().includes(searchLower)) ||
         (response.oem_vendor && response.oem_vendor.toLowerCase().includes(searchLower)) ||
         (response.cve && response.cve.toLowerCase().includes(searchLower)) ||
-        (response.site && response.site.toLowerCase().includes(searchLower)) ||
+        (Array.isArray(response.sites) && response.sites.some(s => s.toLowerCase().includes(searchLower))) ||
         (response.comments && response.comments.toLowerCase().includes(searchLower))
       );
     }
@@ -277,9 +278,10 @@ const AdminTeamSheetView = () => {
       </style>
       <div className="row">
         <div className="col-12">
-          <div className="d-flex justify-content-between align-items-center mb-4">
+          <div className="page-header">
             <div>
-              <h1 className="h3 mb-0">
+              <h1 className="page-header-title mb-0">
+                <i className="fas fa-broadcast-tower page-header-icon"></i>
                 {teamData.team_name || teamData.teamName} Team - Live Sheet View
                 {refreshing && (
                   <span className="ms-2">
@@ -289,7 +291,7 @@ const AdminTeamSheetView = () => {
                   </span>
                 )}
               </h1>
-              <p className="text-muted">
+              <p className="page-header-subtitle">
                 {teamData.sheet?.title}
                 {lastUpdated && (
                   <span className="ms-2 small">
@@ -609,7 +611,11 @@ const AdminTeamSheetView = () => {
                             </span>
                           </td>
                           <td>
-                            <small>{response.deployed_in_ke === 'Y' ? (response.site || 'N/A') : 'N/A'}</small>
+                            <small>
+                              {response.deployed_in_ke === 'Y' && Array.isArray(response.sites) && response.sites.length > 0
+                                ? response.sites.join(', ')
+                                : 'N/A'}
+                            </small>
                           </td>
                           <td>
                             <small>{response.deployed_in_ke === 'Y' ? (response.current_status || 'N/A') : 'N/A'}</small>

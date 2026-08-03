@@ -14,142 +14,15 @@ const sheetController = require('../controllers/sheetController');
 router.use(requireAuth);
 router.use(requireRole(['admin']));
 
-// Get all users
-router.get('/users', async (req, res) => {
-  try {
-    // Prevent caching
-    res.set({
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache',
-      'Expires': '0'
-    });
-    
-    const users = await UserManagementService.getAllUsers();
-    console.log('API: Returning users with team data:', users.map(u => ({ username: u.username, team: u.team })));
-    res.json(users);
-  } catch (error) {
-    console.error('Error fetching users:', error);
-    res.status(500).json({ error: 'Failed to fetch users' });
-  }
-});
-
-// Create a new user
-router.post('/users', async (req, res) => {
-  try {
-    const { username, email, password, first_name, last_name, role, team } = req.body;
-    
-    // Validate required fields
-    if (!username || !email || !password || !first_name || !last_name) {
-      return res.status(400).json({ error: 'Missing required fields' });
-    }
-
-    // Map frontend role names to backend role names
-    const roleMapping = {
-      'user': 'team_member',
-      'manager': 'team_lead',
-      'admin': 'admin'
-    };
-    
-    // Map frontend team names to backend team names
-    const teamMapping = {
-      'generation': 'Generation',
-      'distribution': 'Distribution', 
-      'transmission': 'Transmission'
-    };
-
-    const userData = {
-      username,
-      email,
-      password,
-      first_name,
-      last_name,
-      role: roleMapping[role] || 'team_member',
-      team: team ? (teamMapping[team.toLowerCase()] || team) : undefined // Include team assignment with mapping
-    };
-
-    const newUser = await UserManagementService.createUser(userData, req.user.id);
-    res.status(201).json({ 
-      message: 'User created successfully', 
-      user: { ...newUser, password: undefined } // Don't return password
-    });
-  } catch (error) {
-    console.error('Error creating user:', error);
-    if (error.message.includes('already exists')) {
-      return res.status(409).json({ error: error.message });
-    }
-    res.status(500).json({ error: 'Failed to create user' });
-  }
-});
-
-// Update user status (activate/deactivate)
-router.patch('/users/:id/status', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { isActive } = req.body;
-    
-    if (typeof isActive !== 'boolean') {
-      return res.status(400).json({ error: 'isActive must be a boolean value' });
-    }
-
-    await UserManagementService.updateUserStatus(id, isActive);
-    res.json({ message: 'User status updated successfully' });
-  } catch (error) {
-    console.error('Error updating user status:', error);
-    res.status(500).json({ error: 'Failed to update user status' });
-  }
-});
-
-// Update user details
-router.put('/users/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const updateData = req.body;
-    
-    // Remove sensitive fields that shouldn't be updated this way
-    delete updateData.password;
-    delete updateData.created_at;
-    delete updateData.updated_at;
-    
-    const updatedUser = await UserManagementService.updateUser(id, updateData);
-    res.json({ 
-      message: 'User updated successfully', 
-      user: { ...updatedUser, password: undefined } 
-    });
-  } catch (error) {
-    console.error('Error updating user:', error);
-    res.status(500).json({ error: 'Failed to update user' });
-  }
-});
-
-// Delete user
-router.delete('/users/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    // Prevent admin from deleting themselves
-    if (parseInt(id) === req.user.id) {
-      return res.status(400).json({ error: 'Cannot delete your own account' });
-    }
-
-    await UserManagementService.deleteUser(id);
-    res.json({ message: 'User deleted successfully' });
-  } catch (error) {
-    console.error('Error deleting user:', error);
-    res.status(500).json({ error: 'Failed to delete user' });
-  }
-});
-
-// Get user permissions
-router.get('/users/:id/permissions', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const permissions = await UserManagementService.getUserPermissions(id);
-    res.json(permissions);
-  } catch (error) {
-    console.error('Error fetching user permissions:', error);
-    res.status(500).json({ error: 'Failed to fetch user permissions' });
-  }
-});
+// NOTE: GET /users, POST /users, PATCH /users/:id/status, PUT /users/:id,
+// DELETE /users/:id and GET /users/:id/permissions used to be defined here,
+// but app.js mounts routes/userManagement.js at the same /api/admin/users
+// prefix BEFORE this router, so every one of those exact path+method
+// combinations was already fully handled there and these were 100% dead,
+// unreachable code (Express never falls through to a second router once
+// the first one matches and responds). Removed to stop them shadowing each
+// other and confusing anyone editing user-management behavior in the
+// wrong place. See routes/userManagement.js for the live implementations.
 
 // Update user permissions
 router.put('/users/:id/permissions', async (req, res) => {
@@ -204,28 +77,16 @@ router.get('/teams/stats', async (req, res) => {
   }
 });
 
-// Distribute existing sheet to all operational teams
-router.post('/sheets/:sheetId/distribute-to-teams', async (req, res) => {
-  try {
-    const { sheetId } = req.params;
-    const distributedBy = req.user.id;
-
-    console.log(`Admin ${req.user.username} is distributing sheet ${sheetId} to operational teams`);
-
-    const result = await SheetEntryService.distributeSheetToTeams(parseInt(sheetId), distributedBy);
-    
-    res.json({
-      message: 'Sheet successfully distributed to all operational teams',
-      result
-    });
-  } catch (error) {
-    console.error('Error distributing sheet to teams:', error);
-    let statusCode = 500;
-    if (error.message.includes('not found')) statusCode = 404;
-    else if (error.message.includes('No entries found')) statusCode = 400;
-    res.status(statusCode).json({ error: error.message });
-  }
-});
+// NOTE: manual "distribute sheet to teams" used to live here, calling the
+// legacy SheetEntryService.distributeSheetToTeams (which clones
+// sheet_entries rows with an assigned_team string column). Removed: every
+// upload already auto-distributes to all active teams via
+// SheetService.distributeToAllTeams (team_sheets + sheet_responses), which
+// is what every dashboard/stat/AllEntriesView actually reads. The legacy
+// path was unreachable from any live UI and, if ever triggered, would
+// insert duplicate sheet_entries rows that inflate Top Vendors/Products
+// and total-entries counts without going through the real distribution
+// model - actively harmful rather than merely redundant.
 
 // Manual push sheet to specific team
 router.post('/sheets/:id/push', sheetController.pushSheetToTeam);
@@ -300,25 +161,36 @@ router.get('/teams/:teamName/entries', async (req, res) => {
   }
 });
 
-// Update user team assignment
+// Update user team assignment. `users` has no `team` string column - team
+// membership lives entirely in `users.team_id` (FK to teams.id), which is
+// what every other consumer (team_products, team_sheets, admin/teams/stats
+// user counts) actually reads. This used to hardcode a 3-team allowlist
+// and write a non-existent `team` column, so every assignment failed with
+// a DB error, and newer teams (Cyber Security, Networking, IT, SCADA/OT)
+// were rejected outright even when the column issue is fixed.
 router.patch('/users/:id/team', async (req, res) => {
   try {
     const { id } = req.params;
     const { team } = req.body;
-    
-    const operationalTeams = ['generation', 'distribution', 'transmission'];
-    if (team && !operationalTeams.includes(team)) {
-      return res.status(400).json({ 
-        error: `Invalid team. Must be one of: ${operationalTeams.join(', ')}` 
-      });
+
+    let teamId = null;
+    if (team) {
+      const teamRecord = await db('teams')
+        .whereRaw('LOWER(name) = LOWER(?)', [String(team).trim()])
+        .where('is_active', true)
+        .first();
+
+      if (!teamRecord) {
+        return res.status(400).json({ error: `Invalid team: "${team}" is not an active team` });
+      }
+      teamId = teamRecord.id;
     }
 
-    const updateData = { team: team || null };
-    const updatedUser = await UserManagementService.updateUser(id, updateData);
-    
-    res.json({ 
-      message: 'User team assignment updated successfully', 
-      user: { ...updatedUser, password: undefined } 
+    const updatedUser = await UserManagementService.updateUser(id, { team_id: teamId });
+
+    res.json({
+      message: 'User team assignment updated successfully',
+      user: { ...updatedUser, password: undefined }
     });
   } catch (error) {
     console.error('Error updating user team:', error);

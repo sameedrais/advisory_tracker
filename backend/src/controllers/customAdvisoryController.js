@@ -115,22 +115,25 @@ exports.trackDownloadAndRedirect = async (req, res) => {
       return res.status(404).json({ error: 'Advisory not found' });
     }
 
-    // Increment download count
-    await CustomAdvisoryService.incrementDownloadCount(id);
-
-    // If there is a file, redirect to serve it, or serve it directly
-    // If it's a URL, send redirect
+    // Only count it as a download/click when there is actually something to
+    // serve - previously this incremented unconditionally, so advisories
+    // with neither a file nor a url still racked up download_count on every
+    // (no-op) click.
     if (advisory.file_path) {
       const absolutePath = path.resolve(__dirname, '../../', advisory.file_path);
-      if (fs.existsSync(absolutePath)) {
-        return res.download(absolutePath);
-      } else {
+      if (!fs.existsSync(absolutePath)) {
         return res.status(404).json({ error: 'File not found on server' });
       }
+      await CustomAdvisoryService.incrementDownloadCount(id);
+      // Stored filenames are "<timestamp>_<sanitized original name>"; strip
+      // the timestamp prefix so the browser's save dialog shows a clean name.
+      const downloadName = path.basename(absolutePath).replace(/^\d+_/, '');
+      return res.download(absolutePath, downloadName);
     } else if (advisory.url) {
+      await CustomAdvisoryService.incrementDownloadCount(id);
       return res.redirect(advisory.url);
     } else {
-      return res.json({ message: 'Click tracked, no file or url associated', advisory });
+      return res.json({ message: 'No file or url associated with this advisory', advisory });
     }
 
   } catch (error) {

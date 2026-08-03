@@ -43,3 +43,29 @@
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(var(--primary-rgb), 0.3) !important;
 }
+
+.attachment-type-badge {
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.attachment-type-file {
+  background: rgba(var(--primary-rgb), 0.12);
+  color: var(--primary);
+}
+
+.attachment-type-link {
+  background: rgba(var(--warning-rgb), 0.14);
+  color: var(--warning);
+}
+
+.reference-url-hint {
+  word-break: break-all;
+}
+
+.reference-url-value {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+  font-size: 0.82em;
+}

@@ -42,17 +42,24 @@ const userController = {
     try {
       const { id } = req.params;
       const updatedBy = req.user ? req.user.id : null;
-      
+
       // Check if user is updating themselves or if they're admin
       const requestingUserId = req.user.id;
+      const isAdmin = req.user.role === 'admin';
       const userPermissions = await UserService.getUserPermissions(requestingUserId);
-      const canManageUsers = userPermissions.some(p => p.name === 'manage_users');
-      
-      if (requestingUserId !== parseInt(id) && !canManageUsers) {
+      const canManageUsers = isAdmin || userPermissions.some(p => p.name === 'manage_users' || p.name === 'update_users');
+      const isSelf = requestingUserId === parseInt(id);
+
+      if (!isSelf && !canManageUsers) {
         return res.status(403).json({ error: 'Insufficient permissions' });
       }
 
-      const user = await UserService.updateUser(id, req.body, updatedBy);
+      // role_id/team_id may only be changed by someone with real user-management
+      // rights over OTHER accounts - never by a plain self-edit, otherwise a
+      // user could grant themselves any role (e.g. admin) via their own profile.
+      const user = await UserService.updateUser(id, req.body, updatedBy, {
+        allowPrivilegedFields: canManageUsers
+      });
       res.json(user);
     } catch (error) {
       let statusCode = 500;
@@ -112,9 +119,14 @@ const userController = {
   // Update current user profile
   async updateProfile(req, res) {
     try {
-      // Remove sensitive fields that users shouldn't be able to update
-      const { role_id, status, created_by, updated_by, ...allowedFields } = req.body;
-      
+      // Explicit allowlist rather than a denylist - a denylist here previously
+      // missed team_id/is_active, which would have let a user silently move
+      // themselves to another team or flip their own active flag.
+      const { username, email, first_name, last_name, department, password } = req.body;
+      const allowedFields = { username, email, first_name, last_name, department, password };
+
+      // allowPrivilegedFields is intentionally omitted (defaults to false) -
+      // this is always a self-edit, so role_id/team_id can never be set here.
       const user = await UserService.updateUser(req.user.id, allowedFields, req.user.id);
       res.json(user);
     } catch (error) {

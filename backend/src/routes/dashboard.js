@@ -3,17 +3,26 @@ const router = express.Router();
 const db = require('../config/db');
 const { requireAuth, requireRole } = require('../middlewares/auth');
 
-// Most recent team response per original sheet_entries row, so dashboard
-// aggregates reflect the latest patching status a team has submitted
-// instead of the frozen import-time value on sheet_entries itself.
-function latestResponseStatusSubquery() {
+// Every team distributed a sheet gets its own sheet_responses row per entry
+// (see SheetResponse.initializeTeamResponses), and that row's deployed_in_ke
+// / current_status is what actually moves as a team works a patch - the
+// columns on sheet_entries itself are just the frozen import-time values.
+// This subquery picks the latest response per (team, entry) pair so
+// aggregates below reflect current state even if a row was ever duplicated.
+function latestTeamResponseSubquery() {
   return db('sheet_responses')
-    .distinctOn('original_entry_id')
-    .select('original_entry_id', 'current_status')
-    .whereNotNull('original_entry_id')
+    .distinctOn(['team_sheet_id', 'original_entry_id'])
+    .select('team_sheet_id', 'original_entry_id', 'current_status', 'deployed_in_ke')
+    .orderBy('team_sheet_id', 'asc')
     .orderBy('original_entry_id', 'asc')
     .orderBy('updated_at', 'desc');
 }
+
+// deployed_in_ke has historically been written as both 'Y'/'N' (raw Excel
+// import) and 'Yes'/'No' (auto-flag / manual team edit), so match both.
+const KE_YES_CLAUSE = `
+  LOWER(COALESCE(NULLIF(latest_response.deployed_in_ke, ''), NULLIF(sheet_entries.deployed_in_ke, ''), '')) IN ('y', 'yes')
+`;
 
 // Prefer the latest team response status, fall back to whatever is on the
 // entry itself. Entries whose effective status is "Completed" are excluded
@@ -25,6 +34,25 @@ const NOT_COMPLETED_CLAUSE = `
     NULLIF(sheet_entries.status, '')
   ) IS DISTINCT FROM 'Completed'
 `;
+
+// Single source of truth for "a vulnerable product on KE, still
+// outstanding": one row per team distributed the sheet (team_sheets) x one
+// advisory entry, where that team's effective deployed_in_ke is Yes and
+// effective status isn't Completed yet. Risk Overview, Advisories by Team,
+// Top Vendors and Top Products all group this same base query, so they
+// always agree with each other and shrink together as teams patch.
+function vulnerableOutstandingBaseQuery() {
+  return db('sheet_entries')
+    .join('team_sheets', 'team_sheets.sheet_id', 'sheet_entries.sheet_id')
+    .leftJoin(latestTeamResponseSubquery().as('latest_response'), function () {
+      this.on('latest_response.team_sheet_id', '=', 'team_sheets.id')
+          .andOn('latest_response.original_entry_id', '=', 'sheet_entries.id');
+    })
+    .whereNotNull('sheet_entries.risk_level')
+    .andWhere('sheet_entries.risk_level', '!=', '')
+    .whereRaw(KE_YES_CLAUSE)
+    .whereRaw(NOT_COMPLETED_CLAUSE);
+}
 
 // Get dashboard statistics for admin
 router.get('/stats', requireAuth, requireRole(['admin']), async (req, res) => {
@@ -82,15 +110,26 @@ router.get('/stats', requireAuth, requireRole(['admin']), async (req, res) => {
     const totalEntries = await db('sheet_entries').count('* as count').first();
     const totalSheets = await db('sheets').count('* as count').first();
 
-    // Get top vendors by entry count
-    const topVendors = vendorStats
-      .sort((a, b) => parseInt(b.count) - parseInt(a.count))
-      .slice(0, 10);
+    // Top Vendors / Top Products represent vulnerable products on KE, not
+    // raw advisory volume - same vulnerable-outstanding population as Risk
+    // Overview and Advisories by Team (see vulnerableOutstandingBaseQuery).
+    const topVendors = await vulnerableOutstandingBaseQuery()
+      .whereNotNull('sheet_entries.oem_vendor')
+      .andWhere('sheet_entries.oem_vendor', '!=', '')
+      .select('sheet_entries.oem_vendor')
+      .count('* as count')
+      .groupBy('sheet_entries.oem_vendor')
+      .orderBy('count', 'desc')
+      .limit(10);
 
-    // Get top products by entry count
-    const topProducts = productStats
-      .sort((a, b) => parseInt(b.count) - parseInt(a.count))
-      .slice(0, 10);
+    const topProducts = await vulnerableOutstandingBaseQuery()
+      .whereNotNull('sheet_entries.product_name')
+      .andWhere('sheet_entries.product_name', '!=', '')
+      .select('sheet_entries.product_name')
+      .count('* as count')
+      .groupBy('sheet_entries.product_name')
+      .orderBy('count', 'desc')
+      .limit(10);
 
     res.json({
       summary: {
@@ -140,23 +179,16 @@ router.get('/stats', requireAuth, requireRole(['admin']), async (req, res) => {
   }
 });
 
-// Risk breakdown restricted to advisories whose product is actually owned
-// by some team (i.e. products the company has confirmed it uses), instead
-// of every advisory in the raw CISA feed regardless of relevance. Entries a
-// team has already marked "Completed" are excluded, so this chart shrinks
-// as patching progresses. A product owned by two teams (e.g. Transmission
-// and Distribution) has one sheet_entries row per team, so it is naturally
-// counted twice here until both teams' copies are completed.
+// Risk breakdown for vulnerable products on KE that are still outstanding.
+// Every team distributed a sheet gets the full sheet (see
+// SheetService.getTeamSheetData), so a product owned by two teams (e.g.
+// Transmission and Distribution) is counted twice here - once per team's
+// copy - until each team's copy is both deployed_in_ke=Yes and Completed.
 router.get('/risk-overview', requireAuth, requireRole(['admin']), async (req, res) => {
   try {
-    const rows = await db('sheet_entries')
-      .join('team_products', 'sheet_entries.product_id', 'team_products.product_id')
-      .leftJoin(latestResponseStatusSubquery().as('latest_response'), 'latest_response.original_entry_id', 'sheet_entries.id')
-      .whereNotNull('sheet_entries.risk_level')
-      .andWhere('sheet_entries.risk_level', '!=', '')
-      .whereRaw(NOT_COMPLETED_CLAUSE)
-      .countDistinct('sheet_entries.id as count')
+    const rows = await vulnerableOutstandingBaseQuery()
       .select('sheet_entries.risk_level')
+      .count('* as count')
       .groupBy('sheet_entries.risk_level');
 
     res.json(rows.map(r => ({ level: r.risk_level, count: parseInt(r.count) })));
@@ -166,18 +198,16 @@ router.get('/risk-overview', requireAuth, requireRole(['admin']), async (req, re
   }
 });
 
-// Count of still-outstanding company-relevant advisories per team, for the
-// "Advisories by Team" chart. Same team_products join and completion filter
-// as risk-overview, so a team's bar drops as it completes patching.
+// Count of still-outstanding vulnerable-on-KE advisories per team, for the
+// "Advisories by Team" chart. Same base population as risk-overview, so a
+// team's bar drops as it patches (marks Completed) its confirmed-vulnerable
+// entries.
 router.get('/advisories-by-team', requireAuth, requireRole(['admin']), async (req, res) => {
   try {
-    const rows = await db('sheet_entries')
-      .join('team_products', 'sheet_entries.product_id', 'team_products.product_id')
-      .join('teams', 'team_products.team_id', 'teams.id')
-      .leftJoin(latestResponseStatusSubquery().as('latest_response'), 'latest_response.original_entry_id', 'sheet_entries.id')
-      .whereRaw(NOT_COMPLETED_CLAUSE)
-      .countDistinct('sheet_entries.id as count')
+    const rows = await vulnerableOutstandingBaseQuery()
+      .join('teams', 'teams.id', 'team_sheets.team_id')
       .select('teams.id as team_id', 'teams.name as team_name')
+      .count('* as count')
       .groupBy('teams.id', 'teams.name')
       .orderBy('count', 'desc');
 
