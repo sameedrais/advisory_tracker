@@ -631,6 +631,20 @@ router.put('/sheets/:sheetId/complete', auth, async (req, res) => {
           updated_at: new Date()
         });
 
+      // Mark the assignment itself complete, not just the individual
+      // responses. Without this the endpoint reported success while
+      // team_sheets.status stayed 'in_progress' forever, so the sheet never
+      // showed as submitted to admins and the unlock endpoint - which
+      // requires status 'completed' - could never be used.
+      await trx('team_sheets')
+        .where('id', teamSheet.id)
+        .update({
+          status: 'completed',
+          completed_at: new Date(),
+          completed_by: user.id,
+          updated_at: new Date()
+        });
+
       const sheet = await trx('sheets').where('id', sheetId).first();
       sheetTitle = sheet?.title;
       completedCount = responses.length;
