@@ -3,30 +3,50 @@
  * @param { import("knex").Knex } knex
  * @returns { Promise<void> }
  */
-exports.up = function(knex) {
-  return knex.schema.alterTable('sheet_responses', function(table) {
-    // Add team-modifiable fields that are missing
-    table.integer('original_entry_id').unsigned();
-    table.string('current_status', 255);
-    table.string('deployed_in_ke', 255);
-    table.text('vendor_contacted').defaultTo('N');
-    table.date('vendor_contact_date');
-    table.date('patching_est_release_date');
-    table.date('implementation_date');
-    table.date('estimated_completion_date');
-    table.text('compensatory_controls_provided').defaultTo('N');
-    table.string('compensatory_controls_details', 255);
-    table.string('estimated_time', 255);
-    table.text('comments');
-    table.integer('updated_by').unsigned();
-    table.string('site', 255);
-  }).then(function() {
-    // Add foreign key constraints separately
-    return knex.schema.alterTable('sheet_responses', function(table) {
+exports.up = async function(knex) {
+  // Previously this added all 14 columns in one unconditional ALTER, so on a
+  // fresh database - where 20241220_001 has already created original_entry_id
+  // - the whole statement aborted with 'column "original_entry_id" ... already
+  // exists', breaking `knex migrate:latest` from scratch. Each column is now
+  // added only if missing. The down() below was already written defensively;
+  // up() simply never matched it.
+  const columns = [
+    ['original_entry_id',               (t) => t.integer('original_entry_id').unsigned()],
+    ['current_status',                  (t) => t.string('current_status', 255)],
+    ['deployed_in_ke',                  (t) => t.string('deployed_in_ke', 255)],
+    ['vendor_contacted',                (t) => t.text('vendor_contacted').defaultTo('N')],
+    ['vendor_contact_date',             (t) => t.date('vendor_contact_date')],
+    ['patching_est_release_date',       (t) => t.date('patching_est_release_date')],
+    ['implementation_date',             (t) => t.date('implementation_date')],
+    ['estimated_completion_date',       (t) => t.date('estimated_completion_date')],
+    ['compensatory_controls_provided',  (t) => t.text('compensatory_controls_provided').defaultTo('N')],
+    ['compensatory_controls_details',   (t) => t.string('compensatory_controls_details', 255)],
+    ['estimated_time',                  (t) => t.string('estimated_time', 255)],
+    ['comments',                        (t) => t.text('comments')],
+    ['updated_by',                      (t) => t.integer('updated_by').unsigned()],
+    ['site',                            (t) => t.string('site', 255)]
+  ];
+
+  const added = [];
+  for (const [name, build] of columns) {
+    if (!(await knex.schema.hasColumn('sheet_responses', name))) {
+      await knex.schema.alterTable('sheet_responses', build);
+      added.push(name);
+    }
+  }
+
+  // Add foreign keys only for columns this migration actually created, so we
+  // don't duplicate a constraint another migration already established.
+  if (added.includes('original_entry_id')) {
+    await knex.schema.alterTable('sheet_responses', function(table) {
       table.foreign('original_entry_id').references('id').inTable('sheet_entries').onDelete('CASCADE');
+    });
+  }
+  if (added.includes('updated_by')) {
+    await knex.schema.alterTable('sheet_responses', function(table) {
       table.foreign('updated_by').references('id').inTable('users').onDelete('SET NULL');
     });
-  });
+  }
 };
 
 /**

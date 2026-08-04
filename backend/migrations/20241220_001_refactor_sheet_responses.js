@@ -2,35 +2,44 @@
  * @param { import("knex").Knex } knex
  * @returns { Promise<void> }
  */
-exports.up = function(knex) {
-  return knex.schema.alterTable('sheet_responses', function(table) {
-    // First, add the foreign key to sheet_entries (if it doesn't exist)
-    // Note: original_entry_id might already exist, so we'll handle this carefully
-    if (!knex.schema.hasColumn('sheet_responses', 'original_entry_id')) {
+exports.up = async function(knex) {
+  // `knex.schema.hasColumn()` returns a Promise, and a Promise is always
+  // truthy - so the original `if (!knex.schema.hasColumn(...))` guard never
+  // fired and original_entry_id was never added here. The dropColumn calls
+  // were also unconditional, so on a fresh database (where these columns do
+  // not exist yet) this migration aborted the entire chain with
+  // 'column "product_name" of relation "sheet_responses" does not exist',
+  // making `knex migrate:latest` impossible to run from scratch.
+  if (!(await knex.schema.hasColumn('sheet_responses', 'original_entry_id'))) {
+    await knex.schema.alterTable('sheet_responses', function(table) {
       table.integer('original_entry_id').unsigned();
       table.foreign('original_entry_id').references('id').inTable('sheet_entries').onDelete('CASCADE');
+    });
+  }
+
+  // Remove redundant fields that are already in sheet_entries - these are
+  // duplicated and should be retrieved via join instead. Dropped one at a
+  // time and only if present, so the migration is idempotent.
+  //
+  // Keep only the fields that teams actually modify:
+  // - team_sheet_id, original_entry_id (FK to sheet_entries)
+  // - status, current_status, deployed_in_ke
+  // - vendor_contacted, vendor_contact_date
+  // - patching_est_release_date, implementation_date, estimated_completion_date
+  // - compensatory_controls_provided, compensatory_controls_details
+  // - estimated_time, comments, updated_by, created_at, updated_at
+  const redundant = [
+    'product_name', 'vendor_name', 'oem_vendor', 'cve',
+    'source', 'risk_level', 'site', 'date'
+  ];
+
+  for (const column of redundant) {
+    if (await knex.schema.hasColumn('sheet_responses', column)) {
+      await knex.schema.alterTable('sheet_responses', function(table) {
+        table.dropColumn(column);
+      });
     }
-    
-    // Remove redundant fields that are already in sheet_entries
-    // These fields are duplicated and should be retrieved via join instead
-    table.dropColumn('product_name');
-    table.dropColumn('vendor_name');
-    table.dropColumn('oem_vendor');
-    table.dropColumn('cve');
-    table.dropColumn('source');
-    table.dropColumn('risk_level');
-    table.dropColumn('site');
-    table.dropColumn('date');
-    
-    // Keep only the fields that teams actually modify:
-    // - team_sheet_id, original_entry_id (FK to sheet_entries)
-    // - status, current_status, deployed_in_ke
-    // - vendor_contacted, vendor_contact_date
-    // - patching_est_release_date, implementation_date, estimated_completion_date
-    // - compensatory_controls_provided, compensatory_controls_details
-    // - estimated_time, comments, updated_by
-    // - created_at, updated_at
-  });
+  }
 };
 
 /**
