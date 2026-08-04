@@ -6,6 +6,46 @@ const NotificationService = require('../services/NotificationService');
 const SheetResponse = require('../models/SheetResponse');
 const db = require('../config/db');
 
+// sheet_entries carries CHECK constraints for the Y/N fields, but
+// sheet_responses - the table teams actually write to, and the one every
+// dashboard counts - has none, and these routes only ever filtered which
+// field NAMES were accepted, never their values. `{"vendor_contacted":"MAYBE"}`
+// and `{"deployed_in_ke":"BANANA"}` were both persisted verbatim, so any
+// count of deployed_in_ke = 'Y' silently undercounts. Over-length values
+// surfaced as a raw 500 rather than a validation error.
+const YES_NO_FIELDS = ['deployed_in_ke', 'vendor_contacted', 'compensatory_controls_provided'];
+const YES_NO_VALUES = ['Y', 'N', 'Yes', 'No'];
+const MAX_LENGTHS = {
+  deployed_in_ke: 50,
+  vendor_contacted: 10,
+  compensatory_controls_provided: 10,
+  compensatory_controls_details: 255,
+  estimated_time: 255,
+  current_status: 255,
+  status: 255
+};
+
+/**
+ * Returns an error string when the payload is invalid, otherwise null.
+ * Empty string and null are treated as "cleared", which the routes below
+ * already normalise to NULL.
+ */
+function validateResponsePayload(payload) {
+  for (const field of YES_NO_FIELDS) {
+    const value = payload[field];
+    if (value !== undefined && value !== null && value !== '' && !YES_NO_VALUES.includes(value)) {
+      return `Invalid value for ${field}. Expected one of: ${YES_NO_VALUES.join(', ')}.`;
+    }
+  }
+  for (const [field, max] of Object.entries(MAX_LENGTHS)) {
+    const value = payload[field];
+    if (typeof value === 'string' && value.length > max) {
+      return `${field} is too long (${value.length} characters, maximum ${max}).`;
+    }
+  }
+  return null;
+}
+
 // Get team's assigned sheet entries
 router.get('/sheets/:sheetId/entries', auth, async (req, res) => {
   try {
@@ -110,6 +150,11 @@ router.put('/responses/:responseId/status', auth, async (req, res) => {
 
     if (!response) {
       return res.status(404).json({ error: 'Response not found or access denied' });
+    }
+
+    const validationError = validateResponsePayload(updateData);
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
     }
 
     // Filter and validate the update data - only include columns that actually exist
@@ -378,6 +423,11 @@ router.put('/responses/:responseId/draft', auth, async (req, res) => {
     if (!response) {
       console.log('❌ Response not found or access denied');
       return res.status(404).json({ error: 'Response not found or access denied' });
+    }
+
+    const validationError = validateResponsePayload(updateData);
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
     }
 
     // Filter and validate the update data

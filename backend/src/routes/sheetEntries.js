@@ -9,6 +9,26 @@ const { uploadMiddleware } = require('../middlewares/uploadMiddleware');
 const { broadcastToAdmins } = require('./sse'); // Import SSE broadcasting
 
 /**
+ * Restrict a merged entry list to the caller's own team.
+ *
+ * GET /, GET /filter and POST /filter previously returned the entire dataset
+ * to any authenticated user - 2254 rows spanning all seven teams, including
+ * every other team's patching status, comments and compensating controls.
+ * Admins still see everything; everyone else sees only their own team's rows.
+ * getAllEntries() already exposes `team_id` per row, so this needs no query
+ * change.
+ */
+function scopeEntriesToTeam(entries, user) {
+    if (!Array.isArray(entries) || user.role === 'admin') {
+        return entries;
+    }
+    if (!user.team_id) {
+        return [];
+    }
+    return entries.filter(entry => Number(entry.team_id) === Number(user.team_id));
+}
+
+/**
  * @route POST /api/sheet-entries/upload
  * @desc Upload and process a sheet file (Excel/CSV)
  * @access Private
@@ -75,11 +95,26 @@ router.post('/upload', auth, uploadMiddleware, async (req, res) => {
         });
     } catch (error) {
         console.error('Error uploading file:', error);
-        res.status(500).json({ 
-            message: 'Failed to upload and process file', 
-            error: error.message,
-            details: error.stack
-        });
+
+        // Previously every failure returned 500 with `details: error.stack`,
+        // leaking internal file paths, table/column names and query shape to
+        // the client - and telling the user the server broke when in fact
+        // their file was invalid. Classify instead: a bad file or a duplicate
+        // month are client errors.
+        const message = error.message || '';
+        const isValidationError =
+            message.includes('File processing failed') ||
+            message.includes('File validation failed') ||
+            message.includes('Failed to save sheet entries');
+        const isConflict = message.includes('already exists');
+
+        if (isConflict) {
+            return res.status(409).json({ message: 'A sheet for this month already exists', error: message });
+        }
+        if (isValidationError) {
+            return res.status(400).json({ message: 'The uploaded file could not be processed', error: message });
+        }
+        res.status(500).json({ message: 'Failed to upload and process file' });
     }
 });
 
@@ -91,7 +126,7 @@ router.post('/upload', auth, uploadMiddleware, async (req, res) => {
 router.get('/', auth, async (req, res) => {
     try {
         const entries = await SheetEntryService.getAllEntries();
-        res.json(entries);
+        res.json(scopeEntriesToTeam(entries, req.user));
     } catch (error) {
         console.error('Error getting all entries:', error);
         res.status(500).json({ 
@@ -109,8 +144,9 @@ router.get('/', auth, async (req, res) => {
 router.post('/filter', auth, async (req, res) => {
     try {
         const filters = req.body.filters || {};
-        const entries = await SheetEntryService.filterEntries(filters);
-        
+        const allEntries = await SheetEntryService.filterEntries(filters);
+        const entries = scopeEntriesToTeam(allEntries, req.user);
+
         res.json({
             message: 'Entries filtered successfully',
             data: entries,
@@ -222,9 +258,10 @@ router.get('/filter', auth, async (req, res) => {
         }
         
         console.log('🔍 Applying filters:', filters);
-        const entries = await SheetEntryService.filterEntries(filters);
+        const allEntries = await SheetEntryService.filterEntries(filters);
+        const entries = scopeEntriesToTeam(allEntries, req.user);
         console.log(`✅ Filter returned ${entries.length} entries`);
-        
+
         res.json(entries);
     } catch (error) {
         console.error('Error filtering entries:', error);

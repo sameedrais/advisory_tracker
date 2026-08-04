@@ -10,10 +10,10 @@ const sseClients = new Map();
  * @desc Subscribe to server-sent events for real-time updates
  * @access Private (All authenticated users)
  */
-router.get('/subscribe', (req, res) => {
+router.get('/subscribe', async (req, res) => {
   // Get token from query parameter since EventSource doesn't support custom headers
   const token = req.query.token || req.headers.authorization?.replace('Bearer ', '');
-  
+
   if (!token) {
     return res.status(401).json({ message: 'No token provided' });
   }
@@ -21,17 +21,42 @@ router.get('/subscribe', (req, res) => {
   try {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = decoded;
 
-    // Allow all authenticated users to subscribe to SSE for real-time sync
+    // The decoded JWT used to be trusted as-is, with no database lookup - so a
+    // token for a deleted or deactivated user kept a live stream until it
+    // expired (24h), and a forged token for a user id that never existed was
+    // accepted outright. Verified during the audit: the same token that the
+    // normal auth middleware rejected with 401 opened a stream here. Re-check
+    // the user against the database, exactly as middlewares/auth.js does.
+    const db = require('../config/db');
+    const dbUser = await db('users')
+      .select('users.id', 'users.email', 'users.is_active', 'users.team_id', 'roles.name as role')
+      .leftJoin('roles', 'users.role_id', 'roles.id')
+      .where('users.id', decoded.userId)
+      .first();
+
+    if (!dbUser || !dbUser.is_active) {
+      return res.status(401).json({ message: 'Invalid token or inactive user.' });
+    }
+
+    // Trust the database record, not the token payload - a token minted before
+    // a role or team change must not keep its old privileges.
+    const user = {
+      userId: dbUser.id,
+      email: dbUser.email,
+      role: dbUser.role,
+      team_id: dbUser.team_id
+    };
+
     console.log(`✅ SSE subscription for user: ${user.email} (${user.role})`);
 
-    // Set up SSE headers
+    // Set up SSE headers. The wildcard Access-Control-Allow-Origin that used
+    // to be set here contradicted the restricted CORS policy in app.js and is
+    // deliberately omitted so that policy applies to this route too.
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
       'Connection': 'keep-alive',
-      'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Headers': 'Cache-Control'
     });
 
@@ -129,8 +154,12 @@ function broadcastToAdmins(data, eventType = 'update', targetTeamId = null) {
         client.response.write(`data: ${message}\n\n`);
         broadcastCount++;
       }
-      // Send to team members if no specific team filter or if it matches their team
-      else if (!targetTeamId || client.teamId === targetTeamId) {
+      // Send to team members only when the event is explicitly scoped to their
+      // team. This previously read `!targetTeamId || client.teamId === targetTeamId`,
+      // so an unscoped broadcast - which is how sheetEntries.js calls it - was
+      // a no-op filter and fanned the full entry payload out to every
+      // connected user regardless of team.
+      else if (targetTeamId && client.teamId === targetTeamId) {
         client.response.write(`data: ${message}\n\n`);
         broadcastCount++;
       }

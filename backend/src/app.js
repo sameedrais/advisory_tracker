@@ -83,6 +83,15 @@ app.use('*', (req, res) => {
 // Error handling middleware
 app.use((error, req, res, next) => {
   console.error(error.stack);
+
+  // A malformed JSON body is a client error, not a server fault. body-parser
+  // raises a SyntaxError with `status`/`body` set; previously it fell through
+  // to the generic 500 below, so monitoring could not tell a bad request from
+  // a broken server.
+  if (error instanceof SyntaxError && error.status === 400 && 'body' in error) {
+    return res.status(400).json({ error: 'Malformed JSON in request body' });
+  }
+
   res.status(500).json({ error: 'Something went wrong!' });
 });
 
