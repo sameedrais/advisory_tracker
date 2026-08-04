@@ -745,9 +745,13 @@ const TeamSheetEditor = () => {
                 </span>
               </p>
             </div>
-            <div className="d-flex gap-2">
-              <button 
-                className="btn btn-outline-secondary" 
+            {/* flex-wrap: this action row (Back / Save Draft / Submit) is
+                ~483px wide and was the actual cause of the page overflowing
+                horizontally at 320px - not the response table, which already
+                scrolls inside .table-responsive. */}
+            <div className="d-flex gap-2 flex-wrap">
+              <button
+                className="btn btn-outline-secondary"
                 onClick={() => navigate('/my-sheets')}
               >
                 <i className="fas fa-arrow-left me-1"></i>
