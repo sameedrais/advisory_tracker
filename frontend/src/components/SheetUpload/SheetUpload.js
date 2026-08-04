@@ -220,7 +220,9 @@ const SheetUpload = () => {
     setSuccess('');
 
     try {
-      const response = await apiClient.delete('/sheet-entries/all');
+      // The server now requires an explicit confirmation token so that a
+      // single mis-clicked browser dialog cannot wipe the dataset on its own.
+      const response = await apiClient.delete('/sheet-entries/all?confirm=DELETE_ALL_ENTRIES');
       const { deletedCount, deletedSheets } = response.data;
 
       toast.success(

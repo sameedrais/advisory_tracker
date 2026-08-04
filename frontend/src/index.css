@@ -219,3 +219,16 @@ code {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
 }
+
+/* BUG-021: at 320px the sheet editor's wide response table pushed the whole
+   page into horizontal scroll instead of scrolling inside its own container.
+   Bootstrap's .table-responsive only sets overflow-x when it can compute a
+   bounded width; inside the editor's flex/grid parents it sized to content
+   and the overflow escaped to <body>. min-width:0 lets the flex child shrink
+   so the scroll stays inside the container. */
+.table-responsive {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+  min-width: 0;
+}

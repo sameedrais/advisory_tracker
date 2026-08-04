@@ -306,10 +306,18 @@ function App() {
 
                   {/* Default redirect based on role */}
                   <Route path="/" element={
-                    user && user.role === 'admin' 
+                    user && user.role === 'admin'
                       ? <Navigate to="/dashboard" />
                       : <Navigate to="/team-dashboard" />
                   } />
+
+                  {/* Admin routes above are rendered conditionally, so for a
+                      non-admin they simply do not exist and React Router
+                      matched nothing - a team member opening /admin/users got
+                      the navbar over a blank content area with no 404 and no
+                      redirect. Send any unmatched path back to the role-based
+                      landing page instead. */}
+                  <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               )}
             </div>

@@ -414,10 +414,24 @@ router.delete('/all', auth, async (req, res) => {
     try {
         // Check if user has admin role
         if (req.user.role !== 'admin') {
-            return res.status(403).json({ 
-                message: 'Access denied. Only administrators can delete all entries.' 
+            return res.status(403).json({
+                message: 'Access denied. Only administrators can delete all entries.'
             });
         }
+
+        // This wipes every sheet and every entry, irreversibly, and it is
+        // reachable from the Upload page behind a single browser confirm()
+        // sitting next to the upload button. A mis-click destroys the whole
+        // dataset, so the server requires an explicit confirmation token
+        // rather than trusting the client-side dialog alone.
+        const confirmation = req.query.confirm || req.body?.confirm;
+        if (confirmation !== 'DELETE_ALL_ENTRIES') {
+            return res.status(400).json({
+                message: 'Confirmation required. Re-send with confirm=DELETE_ALL_ENTRIES to permanently delete all sheets and entries.'
+            });
+        }
+
+        console.warn(`⚠️  DESTRUCTIVE: user ${req.user.id} (${req.user.email}) is deleting ALL sheets and entries`);
 
         console.log(`Admin ${req.user.username} is deleting all sheet entries`);
         
