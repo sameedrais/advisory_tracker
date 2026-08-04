@@ -311,25 +311,22 @@ router.put('/:id', auth, async (req, res) => {
         const existingEntry = existingEntries[0];
         console.log('✅ Entry found:', existingEntry.id, existingEntry.product_name);
         
-        // Team isolation: Check if user has access to this entry
-        // Only admins or users from the correct team can update entries
+        // sheet_entries rows are the SHARED master advisory record - one row
+        // per advisory, read by every team and by the admin All-Entries view.
+        // They are not team-scoped, so the previous check here ("is this
+        // entry's sheet assigned to my team?") authorised nothing: every
+        // sheet is distributed to every team, so it always passed and any
+        // team member could rewrite product_name/cve/risk_level for all
+        // teams at once.
+        //
+        // Team members edit their own per-team copy through
+        // PUT /api/team-responses/responses/:responseId/draft, which is
+        // correctly scoped. Editing the master record is an admin action.
         if (req.user.role !== 'admin') {
-            console.log('🔐 Checking team access for non-admin user...');
-            // Get team assignment for this sheet
-            const teamAssignment = await require('../config/db')('team_sheets')
-                .where('sheet_id', existingEntry.sheet_id)
-                .where('team_id', req.user.team_id)
-                .first();
-            
-            if (!teamAssignment) {
-                console.log('❌ Access denied - entry not assigned to user team');
-                return res.status(403).json({ 
-                    message: 'Access denied. This entry is not assigned to your team.' 
-                });
-            }
-            console.log('✅ Team access verified');
-        } else {
-            console.log('✅ Admin user - full access');
+            console.log('❌ Access denied - non-admin cannot edit the shared master entry');
+            return res.status(403).json({
+                message: 'Access denied. Only administrators can edit the shared advisory record. Use your team sheet to record your team\'s response.'
+            });
         }
         
         // Update the entry with user information for notifications
