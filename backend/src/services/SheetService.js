@@ -98,23 +98,31 @@ class SheetService {
         const SheetEntryService = require('./SheetEntryService');
         savedEntries = await SheetEntryService.saveSheetEntries(sheetRecord.id, processedFileData);
         console.log(`✅ Saved ${savedEntries.count} entries to database for sheet ${sheetRecord.id}`);
-        
+
         // Verify entries were actually saved
         const db = require('../config/db');
         const actualEntryCount = await db('sheet_entries')
           .where('sheet_id', sheetRecord.id)
           .count('* as count');
-        
-        if (actualEntryCount[0].count === 0) {
-          console.warn('⚠️  Warning: No entries were saved to database despite processing file data');
-          console.warn('This might indicate an issue with the file format or column mapping');
-        } else {
-          console.log(`✅ Verified ${actualEntryCount[0].count} entries in database for sheet ${sheetRecord.id}`);
+
+        if (Number(actualEntryCount[0].count) === 0) {
+          // Previously this only logged a warning and let the sheet stand
+          // as if the upload had succeeded (e.g. one bad row - a CVE list
+          // over the old varchar(2000) cap - failed the entire batch
+          // INSERT). The sheet then still got auto-distributed to every
+          // team below, so every team saw an empty sheet with zero rows
+          // and no error anywhere. Treat this as a hard failure instead.
+          throw new Error('No entries were saved to the database for this file - the upload cannot be completed.');
         }
+        console.log(`✅ Verified ${actualEntryCount[0].count} entries in database for sheet ${sheetRecord.id}`);
       } catch (entryError) {
         console.error('Error saving entries to database:', entryError.message);
         console.error('Entry error details:', entryError.stack);
-        // Don't fail the whole operation if entry saving fails, but log the error
+        // Roll back the sheet record created above - leaving it in place
+        // would still trigger auto-distribution below against zero entries.
+        const db = require('../config/db');
+        await db('sheets').where('id', sheetRecord.id).del();
+        throw new Error(`Failed to save sheet entries: ${entryError.message}`);
       }
     } else {
       console.log('ℹ️  No file data to process or no rows found in uploaded file');
