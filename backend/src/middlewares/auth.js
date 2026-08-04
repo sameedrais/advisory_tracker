@@ -23,13 +23,33 @@ const requireAuth = async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid token or inactive user.' });
     }
 
-    // Get user permissions
-    const permissions = await db('user_permissions')
-      .select('permission')
-      .where('user_id', user.id);
-    
-    user.permissions = permissions.map(p => p.permission);
-    
+    // This used to read ONLY the user_permissions table, which is empty in
+    // every environment - so req.user.permissions was always [] and every
+    // route guarded by requirePermission() below was admin-only in practice,
+    // no matter what the seeds granted. Meanwhile middlewares/rbac.js (used by
+    // routes/sheets.js) reads role_permissions, which IS populated. The same
+    // permission name therefore passed in one file and failed in the other,
+    // and team_lead was denied all four of the team/user permissions the seed
+    // grants it while succeeding on sheet routes.
+    //
+    // Both stores are now consulted: role_permissions provides the baseline
+    // for the user's role, user_permissions layers per-user overrides on top.
+    const [userPermissions, rolePermissions] = await Promise.all([
+      db('user_permissions').select('permission').where('user_id', user.id),
+      db('role_permissions')
+        .join('permissions', 'role_permissions.permission_id', 'permissions.id')
+        .join('users', 'users.role_id', 'role_permissions.role_id')
+        .where('users.id', user.id)
+        .select('permissions.name as permission')
+    ]);
+
+    user.permissions = [
+      ...new Set([
+        ...rolePermissions.map(p => p.permission),
+        ...userPermissions.map(p => p.permission)
+      ])
+    ];
+
     req.user = user;
     next();
   } catch (error) {

@@ -45,7 +45,23 @@ exports.seed = async function(knex) {
     { name: 'fill_sheets', description: 'Fill out assigned sheets', resource: 'sheets', action: 'fill' },
     { name: 'export_sheet_data', description: 'Export sheet response data', resource: 'sheets', action: 'export' },
     { name: 'filter_sheet_data', description: 'Filter and analyze sheet response data', resource: 'sheets', action: 'filter' },
-    { name: 'view_monthly_summary', description: 'View monthly sheet summaries', resource: 'sheets', action: 'view_summary' }
+    { name: 'view_monthly_summary', description: 'View monthly sheet summaries', resource: 'sheets', action: 'view_summary' },
+
+    // These names are what the route files actually demand (teams.js,
+    // users.js, products.js, vendors.js, roles.js, permissions.js,
+    // userManagement.js). None of them existed here before, so no non-admin
+    // could ever satisfy them and every one of those routes was admin-only in
+    // practice regardless of role. This seed deletes and rebuilds the
+    // permissions table, so they must be defined here as well as in
+    // migration 20260804_004 (which repairs already-deployed databases).
+    { name: 'view_teams', description: 'View team information', resource: 'teams', action: 'read' },
+    { name: 'manage_teams', description: 'Create/update/delete teams', resource: 'teams', action: 'manage' },
+    { name: 'manage_users', description: 'Create/update/delete users', resource: 'users', action: 'manage' },
+    { name: 'edit_users', description: 'Edit user information', resource: 'users', action: 'update' },
+    { name: 'manage_products', description: 'Create/update/delete products', resource: 'products', action: 'manage' },
+    { name: 'manage_vendors', description: 'Create/update/delete vendors', resource: 'vendors', action: 'manage' },
+    { name: 'manage_roles', description: 'Create/update/delete roles', resource: 'roles', action: 'manage' },
+    { name: 'manage_permissions', description: 'Create/update/delete permissions', resource: 'permissions', action: 'manage' }
   ]).returning(['id', 'name']);
 
   // Create permission maps for easier lookup
@@ -72,9 +88,13 @@ exports.seed = async function(knex) {
   });
 
   // Team lead gets team and sheet management permissions
+  // view_teams is the name teams.js actually checks; without it team_lead
+  // could not list the teams it is supposed to lead. Management permissions
+  // (manage_teams/manage_users/...) stay admin-only.
   const teamLeadPermissions = [
     'read_users', 'read_teams', 'update_teams', 'manage_team_members',
-    'read_sheets', 'fill_sheets', 'export_sheet_data', 'filter_sheet_data', 'view_monthly_summary'
+    'read_sheets', 'fill_sheets', 'export_sheet_data', 'filter_sheet_data', 'view_monthly_summary',
+    'view_teams'
   ];
   teamLeadPermissions.forEach(permissionName => {
     rolePermissions.push({
@@ -85,7 +105,7 @@ exports.seed = async function(knex) {
 
   // Team member gets basic permissions
   const teamMemberPermissions = [
-    'read_users', 'read_teams', 'read_sheets', 'fill_sheets'
+    'read_users', 'read_teams', 'read_sheets', 'fill_sheets', 'view_teams'
   ];
   teamMemberPermissions.forEach(permissionName => {
     rolePermissions.push({

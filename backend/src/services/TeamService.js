@@ -105,9 +105,14 @@ class TeamService {
       throw new Error('Team with this name already exists');
     }
 
+    // Wrote `status: 'active'`, but the teams table has no status column - it
+    // uses is_active - so every attempt to create a team failed with
+    // 'column "status" of relation "teams" does not exist'. Team creation had
+    // never worked from the admin UI.
+    const { status, ...rest } = teamData;
     return await Team.create({
-      ...teamData,
-      status: 'active'
+      ...rest,
+      is_active: true
     });
   }
 
