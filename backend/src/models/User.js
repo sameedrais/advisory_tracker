@@ -35,14 +35,21 @@ class User extends BaseModel {
 
   static async findAllWithRoles() {
     const db = require('../config/db');
+    // Selected `users.team`, a column that does not exist - users reference a
+    // team through team_id - so GET /api/users/ returned 500 for everyone,
+    // admin included. Not caught earlier because the admin Users page calls
+    // /api/admin/users instead (AdminUserManagement.js:53).
     return db(this.tableName)
       .leftJoin('roles', 'users.role_id', 'roles.id')
+      .leftJoin('teams', 'users.team_id', 'teams.id')
       .select(
         'users.id',
+        'users.username',
         'users.first_name',
         'users.last_name',
         'users.email',
-        'users.team',
+        'users.team_id',
+        'teams.name as team_name',
         'users.is_active',
         'users.created_at',
         'users.updated_at',
