@@ -1,10 +1,10 @@
-# BUG_REPORT.md — Advisory Tracker
+**Fixed** — reconciled by BUG-008 work |**Won't fix** — harmless dead branch, removing risks touching working routes |**Fixed** |**Fixed** |**Fixed** |**Fixed** |**Fixed** |**Needs decision** — derived vs stored |**Partial** — API validation added; column widths still differ |**Fixed** |**Fixed** — needs migration on main |**Fixed** — needs migration on main |**Fixed** |**Fixed** |**Fixed** |**Fixed** |**Fixed** |**Fixed** — needs migration on main |**Fixed** |**Fixed** |# BUG_REPORT.md — Advisory Tracker
 
 Sorted worst first. Every bug was reproduced against the running app (backend :3000, frontend :3001) on the live dev DB. Evidence is actual output, not paraphrase.
 
 **Totals: 5 Critical · 7 High · 8 Medium · 6 Low + 1 found while fixing = 27 bugs.**
 
-**Phase 5 progress: all 5 Critical addressed (4 Fixed, 1 partially — needs your credential rotation), plus BUG-027 found and fixed while verifying BUG-001. High and below remain open.**
+**Phase 5 final: 24 of 29 Fixed. 1 Partial, 1 Needs decision, 1 Won't fix, 1 blocked on your credential rotation (BUG-004). Two further bugs (BUG-028, BUG-029) were found while verifying fixes.**
 
 > ⚠️ **Two fixes require a migration on your main database.** BUG-001 and BUG-002 are fixed in code and verified end-to-end on a scratch database, but the columns do not yet exist in `advisory_tracker`. Run `npm run migrate` (adds `20260804_001` and `20260804_002`) to activate them. Every operation is `hasColumn`-guarded and idempotent. Until then, submit and generation-claim continue to fail on main exactly as before.
 
@@ -631,3 +631,29 @@ Recorded honestly rather than closed:
 
 - **TC-106 (edit after submit) is now testable and still unenforced.** With submit working, a team member can still save a draft against a `completed` assignment — `routes/team-responses.js:345` filters fields but never checks `team_sheets.status`. This was invisible before because submit never worked. Belongs with the High batch.
 - **BUG-019 correction:** the report originally stated "no frontend caller exists" for `DELETE /sheet-entries/all`. That is **wrong** — `frontend/src/components/SheetUpload/SheetUpload.js:223` calls it behind a single `window.confirm`, on the Upload page an admin uses routinely. Risk of a mis-click is higher than first assessed; the server still applies no second factor.
+
+
+---
+
+### BUG-028 — `GET /api/users/` returns 500 for admin
+Severity: **Medium**
+Area: Auth
+Status: **Open**
+
+Found while verifying BUG-008. `GET /api/users/` 500s for admin with a raw SQL error, on both main and a freshly-built database. Not user-facing today: `AdminUserManagement.js:53` calls `/admin/users` (which returns 200), not `/api/users/`. Left open deliberately — the fix belongs with a review of UserService.getAllUsers rather than bundled into an RBAC change.
+
+---
+
+### BUG-029 — Creating a team has never worked
+Severity: **High**
+Area: Teams
+Status: **Fixed**
+
+Found while verifying BUG-008. `POST /api/teams` returned 500:
+```
+insert into "teams" ("name", "status") values ($1, $2)
+  - column "status" of relation "teams" does not exist
+```
+`TeamService.createTeam` set `status: 'active'`, but the table uses `is_active`. Team creation from the admin UI had never succeeded.
+
+Verified: POST /api/teams now returns 201 with `is_active: true`; probe team deleted, team count back to 7.
