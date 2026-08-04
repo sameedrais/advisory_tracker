@@ -574,34 +574,45 @@ class SheetService {
   // Helper method to convert data to CSV
   static convertToCSV(responses) {
     if (!responses.length) return '';
-    
-    // Get all possible keys from response_data
-    const allKeys = new Set();
-    responses.forEach(response => {
-      if (response.response_data) {
-        Object.keys(response.response_data).forEach(key => allKeys.add(key));
-      }
-    });
-    
-    const headers = ['team_name', 'username', 'submitted_at', ...Array.from(allKeys)];
-    
+
+    // Columns used to be derived from `response.response_data`, a JSON blob
+    // that does not exist on these rows, so every export collapsed to just
+    // team_name/username/submitted_at - three columns, one of them always
+    // empty. Emit the advisory identity from sheet_entries plus the fields the
+    // team actually fills in, which is what an export of patching progress is
+    // for.
+    const headers = [
+      'team_name',
+      'product_name',
+      'oem_vendor',
+      'cve',
+      'risk_level',
+      'deployed_in_ke',
+      'current_status',
+      'vendor_contacted',
+      'vendor_contact_date',
+      'patching_est_release_date',
+      'implementation_date',
+      'estimated_completion_date',
+      'compensatory_controls_provided',
+      'compensatory_controls_details',
+      'estimated_time',
+      'comments',
+      'updated_by_username',
+      'updated_at'
+    ];
+
     const rows = responses.map(response => {
-      const row = {
-        team_name: response.team_name,
-        username: response.username,
-        submitted_at: response.submitted_at
-      };
-      
-      // Add response data fields
-      if (response.response_data) {
-        allKeys.forEach(key => {
-          row[key] = response.response_data[key] || '';
-        });
-      }
-      
-      return headers.map(header => `"${sanitizeCellValue(row[header] || '').toString().replace(/"/g, '""')}"`).join(',');
+      const row = { ...response, updated_by_username: response.username || '' };
+      return headers
+        .map(header => {
+          const value = row[header];
+          const safe = sanitizeCellValue(value === null || value === undefined ? '' : value);
+          return `"${safe.toString().replace(/"/g, '""')}"`;
+        })
+        .join(',');
     });
-    
+
     return [headers.join(','), ...rows].join('\n');
   }
 

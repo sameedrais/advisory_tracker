@@ -73,27 +73,44 @@ class Sheet extends BaseModel {
   static async getSheetResponsesWithFilters(sheetId, filters = {}) {
     const db = require('../config/db');
     
+    // This joined users on sheet_responses.submitted_by, a column that does
+    // not exist - so sheet export returned 500 for every role, admin included.
+    // The column that records who last touched a response is updated_by, and
+    // it is nullable (a response that no one has edited yet has none), so the
+    // join must be a leftJoin or those rows would silently vanish from the
+    // export.
+    //
+    // The status filter also looked for 'submitted', which nothing writes:
+    // responses are seeded 'New' and the completion routes set 'completed'.
     let query = db('sheet_responses')
       .join('team_sheets', 'sheet_responses.team_sheet_id', 'team_sheets.id')
       .join('teams', 'team_sheets.team_id', 'teams.id')
-      .join('users', 'sheet_responses.submitted_by', 'users.id')
+      .leftJoin('users', 'sheet_responses.updated_by', 'users.id')
+      .leftJoin('sheet_entries as se', 'sheet_responses.original_entry_id', 'se.id')
       .select(
         'sheet_responses.*',
         'teams.name as team_name',
         'users.username',
         'users.first_name',
-        'users.last_name'
+        'users.last_name',
+        'se.product_name',
+        'se.oem_vendor',
+        'se.cve',
+        'se.risk_level'
       )
-      .where('team_sheets.sheet_id', sheetId)
-      .where('sheet_responses.status', 'submitted');
+      .where('team_sheets.sheet_id', sheetId);
 
-    // Apply data filters on response_data JSON field
+    // Every filter below used to read `sheet_responses.response_data->>'...'`,
+    // a JSON column that does not exist either - responses store these as real
+    // columns, and the descriptive fields (product name, vendor, date) live on
+    // sheet_entries and are reachable through original_entry_id. Filtering now
+    // targets the actual columns.
     if (filters.deployed_in_ke !== undefined) {
-      query = query.whereRaw(`sheet_responses.response_data->>'deployed_in_ke' = ?`, [filters.deployed_in_ke]);
+      query = query.where('sheet_responses.deployed_in_ke', filters.deployed_in_ke);
     }
 
     if (filters.product_name) {
-      query = query.whereRaw(`sheet_responses.response_data->>'product_name' ILIKE ?`, [`%${filters.product_name}%`]);
+      query = query.where('se.product_name', 'ilike', `%${filters.product_name}%`);
     }
 
     if (filters.team_id) {
@@ -101,23 +118,23 @@ class Sheet extends BaseModel {
     }
 
     if (filters.status) {
-      query = query.whereRaw(`sheet_responses.response_data->>'status' = ?`, [filters.status]);
+      query = query.where('sheet_responses.current_status', filters.status);
     }
 
-    // Add more filters as needed for your specific data structure
     if (filters.location) {
-      query = query.whereRaw(`sheet_responses.response_data->>'location' ILIKE ?`, [`%${filters.location}%`]);
+      query = query.where('se.site', 'ilike', `%${filters.location}%`);
     }
 
     if (filters.date_from) {
-      query = query.whereRaw(`sheet_responses.response_data->>'date' >= ?`, [filters.date_from]);
+      query = query.where('sheet_responses.implementation_date', '>=', filters.date_from);
     }
 
     if (filters.date_to) {
-      query = query.whereRaw(`sheet_responses.response_data->>'date' <= ?`, [filters.date_to]);
+      query = query.where('sheet_responses.implementation_date', '<=', filters.date_to);
     }
 
-    return await query.orderBy('sheet_responses.submitted_at', 'desc');
+    // Was ordered by sheet_responses.submitted_at, which does not exist.
+    return await query.orderBy('sheet_responses.updated_at', 'desc');
   }
 
   static async findByMonth(year, month) {
