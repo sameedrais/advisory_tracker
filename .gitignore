@@ -85,3 +85,5 @@ personal-sheet-template.xlsx
 *.csv
 
 #end
+# Committed env copies bypassed the .env rule (BUG-004)
+*-env.txt
