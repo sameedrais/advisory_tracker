@@ -12,23 +12,18 @@ const formatRole = (role) => {
   return role.split('_').map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 };
 
-const MemberRow = ({ member, isLead }) => (
-  <div className={`member-row${isLead ? ' member-row-lead' : ''}`}>
-    <span className={`member-avatar${isLead ? ' member-avatar-lead' : ''}`}>{getInitials(member)}</span>
+const MemberRow = ({ member }) => (
+  <div className="member-row">
+    <span className="member-avatar">{getInitials(member)}</span>
     <div className="member-info">
       <span className="member-name">{member.first_name} {member.last_name}</span>
       <span className="member-email">{member.email}</span>
     </div>
-    <span className={`member-role-badge${isLead ? ' member-role-lead' : ''}`}>
-      {isLead ? 'Team Lead' : formatRole(member.role)}
-    </span>
+    <span className="member-role-badge">{formatRole(member.role)}</span>
   </div>
 );
 
 const TeamMembersModal = ({ team, members, onClose }) => {
-  const lead = members.find((member) => member.role === 'team_lead') || null;
-  const otherMembers = members.filter((member) => member !== lead);
-
   return (
     <Modal
       title="Team Members"
@@ -41,31 +36,14 @@ const TeamMembersModal = ({ team, members, onClose }) => {
         {members.length === 0 ? (
           <p className="text-muted no-members-message">No users are currently assigned to this team.</p>
         ) : (
-          <>
-            {lead && (
-              <section className="member-section">
-                <h5 className="member-section-title">Team Lead</h5>
-                <div className="member-list">
-                  <MemberRow member={lead} isLead />
-                </div>
-              </section>
-            )}
-
-            <section className="member-section">
-              <h5 className="member-section-title">
-                {lead ? `Other Members (${otherMembers.length})` : `Members (${otherMembers.length})`}
-              </h5>
-              {otherMembers.length > 0 ? (
-                <div className="member-list">
-                  {otherMembers.map((member) => (
-                    <MemberRow key={member.id} member={member} />
-                  ))}
-                </div>
-              ) : (
-                <p className="text-muted no-members-message">No other members in this team.</p>
-              )}
-            </section>
-          </>
+          <section className="member-section">
+            <h5 className="member-section-title">Members ({members.length})</h5>
+            <div className="member-list">
+              {members.map((member) => (
+                <MemberRow key={member.id} member={member} />
+              ))}
+            </div>
+          </section>
         )}
       </div>
     </Modal>

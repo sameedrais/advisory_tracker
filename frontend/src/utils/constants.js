@@ -52,10 +52,9 @@ export const STATUS_OPTIONS = {
 
 export const YES_NO_OPTIONS = ['Yes', 'No'];
 
-// User Roles (matching database)
+// User Roles (matching database) - no team-leadership tier
 export const USER_ROLES = {
   ADMIN: 'admin',
-  TEAM_LEAD: 'team_lead',
   TEAM_MEMBER: 'team_member'
 };
 
@@ -136,7 +135,7 @@ export const MENU_ITEMS = [
     label: 'Dashboard',
     icon: 'fas fa-tachometer-alt',
     path: '/dashboard',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_LEAD, USER_ROLES.TEAM_MEMBER]
+    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_MEMBER]
   },
   {
     key: 'upload',
@@ -150,14 +149,14 @@ export const MENU_ITEMS = [
     label: 'All Entries',
     icon: 'fas fa-list',
     path: '/entries',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_LEAD, USER_ROLES.TEAM_MEMBER]
+    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_MEMBER]
   },
   {
     key: 'filters',
     label: 'Advanced Filters',
     icon: 'fas fa-filter',
     path: '/filters',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_LEAD, USER_ROLES.TEAM_MEMBER]
+    roles: [USER_ROLES.ADMIN, USER_ROLES.TEAM_MEMBER]
   }
 ];
 

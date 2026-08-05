@@ -29,8 +29,8 @@ const requireAuth = async (req, res, next) => {
     // no matter what the seeds granted. Meanwhile middlewares/rbac.js (used by
     // routes/sheets.js) reads role_permissions, which IS populated. The same
     // permission name therefore passed in one file and failed in the other,
-    // and team_lead was denied all four of the team/user permissions the seed
-    // grants it while succeeding on sheet routes.
+    // so non-admin roles were denied permissions the seed granted them on
+    // every route guarded through this file while succeeding on sheet routes.
     //
     // Both stores are now consulted: role_permissions provides the baseline
     // for the user's role, user_permissions layers per-user overrides on top.

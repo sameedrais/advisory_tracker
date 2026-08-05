@@ -222,61 +222,6 @@
   border-radius: 4px;
 }
 
-/* Team Lead */
-.team-lead-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--border, #e5e7eb);
-}
-
-.team-lead-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--gradient-accent);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 13px;
-  flex-shrink: 0;
-}
-
-.team-lead-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.team-lead-name {
-  font-weight: 600;
-  color: var(--text, #1f2937);
-  font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.team-lead-tag {
-  font-size: 11px;
-  color: var(--muted-text, #6b7280);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 600;
-}
-
-.team-lead-empty {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted-text, #9ca3af);
-  font-size: 13px;
-  font-style: italic;
-}
-
 /* Card actions - "Manage Products" + "View Members" */
 .team-card-actions {
   display: flex;

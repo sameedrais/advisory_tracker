@@ -8,16 +8,22 @@
  *   manage_vendors, manage_roles, manage_permissions, edit_users
  *
  * Combined with the auth.js change that reads role_permissions as well as
- * user_permissions, this restores team_lead to something meaningfully
- * different from team_member. Management capabilities stay admin-only;
- * view_teams matches the `read_teams` grant the seed already gives every role,
- * so teams remain listable by the people who work in them.
+ * user_permissions, non-admin roles now actually receive the permissions the
+ * seed grants them instead of being silently denied everything. Management
+ * capabilities stay admin-only; view_teams matches the `read_teams` grant the
+ * seed already gives every role, so teams remain listable by the people who
+ * work in them.
+ *
+ * team_lead is intentionally absent below - removed entirely by
+ * 20260805_001_remove_team_lead_role.js. This array is left listing only the
+ * roles that still exist; the `if (!rid) continue` guard means it was always
+ * tolerant of a missing role, so no other change was needed here.
  *
  * @param { import("knex").Knex } knex
  * @returns { Promise<void> }
  */
 const PERMISSIONS = [
-  { name: 'view_teams',         description: 'View team information',            resource: 'teams',       action: 'read',   roles: ['admin', 'team_lead', 'team_member'] },
+  { name: 'view_teams',         description: 'View team information',            resource: 'teams',       action: 'read',   roles: ['admin', 'team_member'] },
   { name: 'manage_teams',       description: 'Create/update/delete teams',        resource: 'teams',       action: 'manage', roles: ['admin'] },
   { name: 'manage_users',       description: 'Create/update/delete users',        resource: 'users',       action: 'manage', roles: ['admin'] },
   { name: 'edit_users',         description: 'Edit user information',             resource: 'users',       action: 'update', roles: ['admin'] },

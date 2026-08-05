@@ -94,17 +94,11 @@ const TeamManagement = () => {
     return colors[teamId % colors.length];
   };
 
-  // Team lead is just the team's member whose role is 'team_lead' (seeded
-  // role, see backend/seeds/001_default_roles_permissions.js) - no separate
-  // "lead" field/endpoint exists, so this is derived from the same /admin/users
-  // list already loaded for assignment, rather than fetched again per team.
   const getTeamMembers = (teamName) => {
     // Matches the trimming the old team-list-derived filter used
     // (see activeTeams above) - team.name isn't guaranteed whitespace-clean.
     const normalizedName = String(teamName || '').trim();
-    const members = Array.isArray(users) ? users.filter(user => user.team === normalizedName) : [];
-    const lead = members.find(user => user.role === 'team_lead') || null;
-    return { members, lead };
+    return Array.isArray(users) ? users.filter(user => user.team === normalizedName) : [];
   };
 
   if (loading) {
@@ -189,7 +183,7 @@ const TeamManagement = () => {
             const totalEntries = stat.total_entries || 0;
             const completedEntries = stat.completed_entries || 0;
             const pendingEntries = stat.pending_entries || 0;
-            const { members: teamMembers, lead: teamLead } = getTeamMembers(team.name);
+            const teamMembers = getTeamMembers(team.name);
 
             return (
               <div key={team.id} className="team-stat-card">
@@ -201,24 +195,6 @@ const TeamManagement = () => {
                   <div className="team-badge" style={{ backgroundColor: getTeamColor(team.id) }}>
                     {teamMembers.length} users
                   </div>
-                </div>
-
-                <div className="team-lead-row">
-                  {teamLead ? (
-                    <>
-                      <span className="team-lead-avatar">
-                        {`${(teamLead.first_name || '').charAt(0)}${(teamLead.last_name || '').charAt(0)}`.toUpperCase()}
-                      </span>
-                      <div className="team-lead-info">
-                        <span className="team-lead-name">{teamLead.first_name} {teamLead.last_name}</span>
-                        <span className="team-lead-tag">Team Lead</span>
-                      </div>
-                    </>
-                  ) : (
-                    <span className="team-lead-empty">
-                      <i className="fas fa-user-slash"></i> No team lead assigned
-                    </span>
-                  )}
                 </div>
 
                 <div className="stat-row">
@@ -283,7 +259,7 @@ const TeamManagement = () => {
       {membersModalTeam && (
         <TeamMembersModal
           team={membersModalTeam}
-          members={getTeamMembers(membersModalTeam.name).members}
+          members={getTeamMembers(membersModalTeam.name)}
           onClose={() => setMembersModalTeam(null)}
         />
       )}

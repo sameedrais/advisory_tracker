@@ -13,7 +13,7 @@ A comprehensive backend API for managing advisory tracker system with role-based
 ## Architecture
 
 ### RBAC System
-- **Roles**: Admin, Team Lead, Team Member
+- **Roles**: Admin, Team Member
 - **Permissions**: Granular permissions for users, teams, sheets management
 - **Users**: Authenticated users with role assignments and team memberships
 
@@ -91,7 +91,6 @@ After running seeds, you'll have:
 
 ### Default Roles & Permissions
 - **Admin**: Full system access
-- **Team Lead**: Team and sheet management permissions
 - **Team Member**: Basic read and sheet filling permissions
 
 ## API Endpoints
@@ -140,7 +139,7 @@ After running seeds, you'll have:
 
 ### Core Tables
 - `users` - User accounts with role and team assignments
-- `roles` - System roles (Admin, Team Lead, Team Member)
+- `roles` - System roles (Admin, Team Member)
 - `permissions` - Granular permissions for actions
 - `role_permissions` - Role-permission mappings
 - `teams` - Organization teams (Distribution, Transmission, General)

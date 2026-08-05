@@ -9,9 +9,11 @@ exports.seed = async function(knex) {
   await knex('roles').del();
 
   // Insert default roles
+  // No team-leadership tier: admin and team_member only. See migration
+  // 20260805_001_remove_team_lead_role.js for the removal on already-deployed
+  // databases.
   const roles = await knex('roles').insert([
     { name: 'admin', description: 'System administrator with full access', is_active: true },
-    { name: 'team_lead', description: 'Team leader with team management permissions', is_active: true },
     { name: 'team_member', description: 'Regular team member with basic permissions', is_active: true }
   ]).returning(['id', 'name']);
 
@@ -87,23 +89,11 @@ exports.seed = async function(knex) {
     });
   });
 
-  // Team lead gets team and sheet management permissions
-  // view_teams is the name teams.js actually checks; without it team_lead
-  // could not list the teams it is supposed to lead. Management permissions
-  // (manage_teams/manage_users/...) stay admin-only.
-  const teamLeadPermissions = [
-    'read_users', 'read_teams', 'update_teams', 'manage_team_members',
-    'read_sheets', 'fill_sheets', 'export_sheet_data', 'filter_sheet_data', 'view_monthly_summary',
-    'view_teams'
-  ];
-  teamLeadPermissions.forEach(permissionName => {
-    rolePermissions.push({
-      role_id: roleMap.team_lead,
-      permission_id: permissionMap[permissionName]
-    });
-  });
-
-  // Team member gets basic permissions
+  // Team member gets basic permissions. export_sheet_data/filter_sheet_data/
+  // update_teams/manage_team_members/view_monthly_summary (formerly
+  // team_lead-only) stay admin-only: the export/filter controllers are
+  // unscoped across teams, so granting them here would reopen the cross-team
+  // exposure requireAdminForCrossTeamView (routes/sheets.js) closes.
   const teamMemberPermissions = [
     'read_users', 'read_teams', 'read_sheets', 'fill_sheets', 'view_teams'
   ];
