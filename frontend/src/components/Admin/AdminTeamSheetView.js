@@ -4,6 +4,7 @@ import sheetService from '../../services/sheetService';
 import sseService from '../../services/sseService';
 import NotificationPanel from '../common/NotificationPanel';
 import '../common/PageHeader.css';
+import './AdminTeamSheetView.css';
 
 const AdminTeamSheetView = () => {
   const { sheetId, teamKey } = useParams();
@@ -233,6 +234,31 @@ const AdminTeamSheetView = () => {
     return 'table-light';
   };
 
+  // Translates getEntryStatusColor's Bootstrap contextual class into a
+  // theme-aware row class - table-success/table-warning render as fixed
+  // pastel backgrounds that don't adapt to dark theme.
+  const getRowStateClass = (response) => {
+    const color = getEntryStatusColor(response);
+    if (color === 'table-success') return 'row-complete';
+    if (color === 'table-warning') return 'row-in-progress';
+    return '';
+  };
+
+  const getRiskClass = (level) => (level ? level.toLowerCase() : 'unknown');
+
+  // Client-side summary tiles for this team's responses, mirroring the
+  // stat cards on the All Entries page.
+  const computeStats = () => {
+    const responses = teamData?.responses || [];
+    return {
+      deployed: responses.filter((r) => r.deployed_in_ke === 'Y').length,
+      notDeployed: responses.filter((r) => r.deployed_in_ke === 'N').length,
+      completed: responses.filter((r) => r.current_status === 'Completed').length,
+      inProgress: responses.filter((r) => r.current_status === 'In Progress').length,
+      pending: responses.filter((r) => !r.current_status || r.current_status === 'New' || r.current_status === 'Not Started').length
+    };
+  };
+
   if (loading) {
     return (
       <div className="container-fluid p-4">
@@ -265,17 +291,10 @@ const AdminTeamSheetView = () => {
     );
   }
 
+  const stats = computeStats();
+
   return (
-    <div className="container-fluid p-4">
-      <style>
-        {`
-          @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(255, 193, 7, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
-          }
-        `}
-      </style>
+    <div className="container-fluid p-4 admin-team-sheet-page">
       <div className="row">
         <div className="col-12">
           <div className="page-header">
@@ -359,349 +378,310 @@ const AdminTeamSheetView = () => {
           </div>
 
           {/* Sheet Information */}
-          <div className="row mb-4">
-            <div className="col-md-6">
-              <div className="card">
-                <div className="card-header">
-                  <h6 className="mb-0">Sheet Information</h6>
-                </div>
-                <div className="card-body">
-                  <p><strong>Title:</strong> {teamData.sheet?.title}</p>
-                  <p><strong>Status:</strong> {teamData.sheet?.status}</p>
-                  <p><strong>Created:</strong> {teamData.sheet?.created_at ? formatDate(teamData.sheet.created_at) : 'N/A'}</p>
-                </div>
+          <div className="info-cards-row">
+            <div className="info-card">
+              <h3 className="info-card-title"><i className="fas fa-file-lines"></i>Sheet Information</h3>
+              <div className="info-row">
+                <span className="info-row-label">Title</span>
+                <span className="info-row-value">{teamData.sheet?.title}</span>
+              </div>
+              <div className="info-row">
+                <span className="info-row-label">Status</span>
+                <span className="info-row-value">{teamData.sheet?.status}</span>
+              </div>
+              <div className="info-row">
+                <span className="info-row-label">Created</span>
+                <span className="info-row-value">{teamData.sheet?.created_at ? formatDate(teamData.sheet.created_at) : 'N/A'}</span>
               </div>
             </div>
-            <div className="col-md-6">
-              <div className="card">
-                <div className="card-header">
-                  <h6 className="mb-0">Team Progress & Status</h6>
-                </div>
-                <div className="card-body">
-                  <p><strong>Assignment Status:</strong> 
-                    <span className={`ms-2 badge ${
-                      teamData.assignment_status === 'completed' ? 'bg-success' :
-                      teamData.assignment_status === 'in_progress' ? 'bg-warning text-dark' :
-                      teamData.assignment_status === 'assigned' ? 'bg-secondary' : 'bg-light text-dark'
-                    }`}>
-                      {teamData.assignment_status?.replace('_', ' ') || 'Unknown'}
-                    </span>
-                    {teamData.assignment_status === 'completed' && (
-                      <button
-                        className="btn btn-outline-warning btn-sm ms-2"
-                        onClick={handleUnlockSheet}
-                        disabled={unlocking}
-                        title="Unlock this sheet to allow the team to edit their responses again"
-                      >
-                        {unlocking ? (
-                          <>
-                            <div className="spinner-border spinner-border-sm me-1" role="status"></div>
-                            Unlocking...
-                          </>
-                        ) : (
-                          <>
-                            <i className="fas fa-unlock me-1"></i>
-                            Unlock Sheet
-                          </>
-                        )}
-                      </button>
+
+            <div className="info-card">
+              <h3 className="info-card-title"><i className="fas fa-chart-line"></i>Team Progress & Status</h3>
+              <div className="info-row">
+                <span className="info-row-label">Assignment Status</span>
+                <span className="info-row-value">
+                  <span className={`assignment-status-chip status-${teamData.assignment_status || 'unknown'}`}>
+                    {teamData.assignment_status?.replace('_', ' ') || 'Unknown'}
+                  </span>
+                </span>
+              </div>
+              {teamData.assignment_status === 'completed' && (
+                <div className="info-row">
+                  <span className="info-row-label">Locked</span>
+                  <button
+                    className="btn btn-outline-warning btn-sm"
+                    onClick={handleUnlockSheet}
+                    disabled={unlocking}
+                    title="Unlock this sheet to allow the team to edit their responses again"
+                  >
+                    {unlocking ? (
+                      <>
+                        <span className="spinner-border spinner-border-sm me-1" role="status"></span>
+                        Unlocking...
+                      </>
+                    ) : (
+                      <>
+                        <i className="fas fa-unlock me-1"></i>
+                        Unlock Sheet
+                      </>
                     )}
-                  </p>
-                  
-                  {/* Debug information */}
-                  <div className="mt-2 small text-muted">
-                    <strong>Debug Info:</strong> 
-                    Assignment Status: {teamData.assignment_status || 'Unknown'} | 
-                    Assignment Object Status: {teamData.assignment?.status || 'Unknown'} | 
-                    Is Completed: {teamData.assignment_status === 'completed' ? 'Yes' : 'No'} | 
-                    Unlocking: {unlocking ? 'Yes' : 'No'}
-                  </div>
-                  
-                  <p><strong>Total Responses:</strong> {teamData.responses?.length || 0}</p>
-                  <p><strong>Assigned At:</strong> {teamData.assigned_at ? formatDate(teamData.assigned_at) : 'N/A'}</p>
-                  <p><strong>Submitted At:</strong> {teamData.submitted_at ? formatDate(teamData.submitted_at) : 'Not submitted'}</p>
+                  </button>
                 </div>
+              )}
+              <div className="info-row">
+                <span className="info-row-label">Total Responses</span>
+                <span className="info-row-value">{teamData.responses?.length || 0}</span>
+              </div>
+              <div className="info-row">
+                <span className="info-row-label">Assigned At</span>
+                <span className="info-row-value">{teamData.assigned_at ? formatDate(teamData.assigned_at) : 'N/A'}</span>
+              </div>
+              <div className="info-row">
+                <span className="info-row-label">Submitted At</span>
+                <span className="info-row-value">{teamData.submitted_at ? formatDate(teamData.submitted_at) : 'Not submitted'}</span>
               </div>
             </div>
           </div>
 
+          {/* Summary tiles */}
+          <div className="stats-grid">
+            <div className="stat-card">
+              <div className="stat-icon deployed"><i className="fas fa-check"></i></div>
+              <div><h3>{stats.deployed}</h3><p>Deployed in KE</p></div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-icon not-deployed"><i className="fas fa-xmark"></i></div>
+              <div><h3>{stats.notDeployed}</h3><p>Not Deployed</p></div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-icon completed"><i className="fas fa-flag"></i></div>
+              <div><h3>{stats.completed}</h3><p>Completed</p></div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-icon in-progress"><i className="fas fa-clock"></i></div>
+              <div><h3>{stats.inProgress}</h3><p>In Progress</p></div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-icon pending"><i className="fas fa-hourglass-half"></i></div>
+              <div><h3>{stats.pending}</h3><p>Pending</p></div>
+            </div>
+          </div>
+
           {/* Team Responses */}
-          <div className="card">
-            <div className="card-header">
-              <div className="d-flex justify-content-between align-items-center">
-                <h6 className="mb-0">
-                  Live Team Responses 
-                  {filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted ? (
-                    <span className="text-muted">
-                      ({filteredResponses.length} of {teamData.responses?.length || 0})
-                    </span>
-                  ) : (
-                    <span>({teamData.responses?.length || 0})</span>
-                  )}
-                </h6>
-                <div className="d-flex align-items-center gap-2">
-                  <small className="text-muted">
-                    <i className="fas fa-circle text-success" style={{fontSize: '8px'}}></i>
-                    {isAutoRefresh ? ' Auto-updating every 30s' : ' Auto-update paused'}
-                  </small>
-                  {refreshing && <div className="spinner-border spinner-border-sm" role="status"></div>}
-                </div>
+          <div className="responses-panel">
+            <div className="responses-panel-header">
+              <h3 className="responses-panel-title">
+                <i className="fas fa-table-list"></i>
+                Live Team Responses
+                <span className="entries-panel-count">
+                  {filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted
+                    ? `${filteredResponses.length} of ${teamData.responses?.length || 0}`
+                    : `${teamData.responses?.length || 0}`}
+                </span>
+              </h3>
+              <div className="d-flex align-items-center gap-2">
+                <span className="live-indicator">
+                  <span className={`live-dot ${isAutoRefresh ? '' : 'paused'}`}></span>
+                  {isAutoRefresh ? 'Auto-updating every 30s' : 'Auto-update paused'}
+                </span>
+                {refreshing && <div className="spinner-border spinner-border-sm" role="status"></div>}
               </div>
             </div>
-            <div className="card-body">
-              {teamData.responses && teamData.responses.length > 0 ? (
-                <>
-                  {/* Filters Section */}
-                  <div className="mb-4">
-                    <div className="row g-3">
-                      <div className="col-md-3">
-                        <label className="form-label small">Search</label>
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          placeholder="Search products, vendors, CVE..."
-                          value={filters.searchTerm}
-                          onChange={(e) => handleFilterChange('searchTerm', e.target.value)}
-                        />
-                      </div>
-                      <div className="col-md-2">
-                        <label className="form-label small">Risk Level</label>
-                        <select
-                          className="form-select form-select-sm"
-                          value={filters.riskLevel}
-                          onChange={(e) => handleFilterChange('riskLevel', e.target.value)}
-                        >
-                          <option value="">All Risk Levels</option>
-                          <option value="Critical">Critical</option>
-                          <option value="High">High</option>
-                          <option value="Medium">Medium</option>
-                          <option value="Low">Low</option>
-                        </select>
-                      </div>
-                      <div className="col-md-2">
-                        <label className="form-label small">Deployed in KE</label>
-                        <select
-                          className="form-select form-select-sm"
-                          value={filters.deployedInKE}
-                          onChange={(e) => handleFilterChange('deployedInKE', e.target.value)}
-                        >
-                          <option value="">All</option>
-                          <option value="Y">Yes</option>
-                          <option value="N">No</option>
-                        </select>
-                      </div>
-                      <div className="col-md-2">
-                        <label className="form-label small">Vendor Contacted</label>
-                        <select
-                          className="form-select form-select-sm"
-                          value={filters.vendorContacted}
-                          onChange={(e) => handleFilterChange('vendorContacted', e.target.value)}
-                        >
-                          <option value="">All</option>
-                          <option value="Y">Yes</option>
-                          <option value="N">No</option>
-                        </select>
-                      </div>
-                      <div className="col-md-3 d-flex align-items-end">
-                        <button
-                          className="btn btn-outline-secondary btn-sm me-2"
-                          onClick={clearFilters}
-                        >
-                          <i className="fas fa-times me-1"></i>
-                          Clear Filters
-                        </button>
-                        <span className="text-muted small">
-                          Showing {filteredResponses.length} of {teamData.responses.length} entries
-                        </span>
-                      </div>
-                    </div>
-                  </div>
 
-                <div className="table-responsive">
-                  <table className="table table-hover">
+            {teamData.responses && teamData.responses.length > 0 ? (
+              <>
+                {/* Filters */}
+                <div className="filters-bar">
+                  <div className="filter-field">
+                    <label>Search</label>
+                    <input
+                      type="text"
+                      placeholder="Search products, vendors, CVE..."
+                      value={filters.searchTerm}
+                      onChange={(e) => handleFilterChange('searchTerm', e.target.value)}
+                    />
+                  </div>
+                  <div className="filter-field">
+                    <label>Risk Level</label>
+                    <select
+                      value={filters.riskLevel}
+                      onChange={(e) => handleFilterChange('riskLevel', e.target.value)}
+                    >
+                      <option value="">All Risk Levels</option>
+                      <option value="Critical">Critical</option>
+                      <option value="High">High</option>
+                      <option value="Medium">Medium</option>
+                      <option value="Low">Low</option>
+                    </select>
+                  </div>
+                  <div className="filter-field">
+                    <label>Deployed in KE</label>
+                    <select
+                      value={filters.deployedInKE}
+                      onChange={(e) => handleFilterChange('deployedInKE', e.target.value)}
+                    >
+                      <option value="">All</option>
+                      <option value="Y">Yes</option>
+                      <option value="N">No</option>
+                    </select>
+                  </div>
+                  <div className="filter-field">
+                    <label>Vendor Contacted</label>
+                    <select
+                      value={filters.vendorContacted}
+                      onChange={(e) => handleFilterChange('vendorContacted', e.target.value)}
+                    >
+                      <option value="">All</option>
+                      <option value="Y">Yes</option>
+                      <option value="N">No</option>
+                    </select>
+                  </div>
+                  <div className="filters-actions">
+                    <button className="btn btn-outline-secondary btn-sm" onClick={clearFilters}>
+                      <i className="fas fa-times me-1"></i>
+                      Clear Filters
+                    </button>
+                    <span className="cell-muted">
+                      Showing {filteredResponses.length} of {teamData.responses.length} entries
+                    </span>
+                  </div>
+                </div>
+
+                <div className="responses-table-wrap">
+                  <table className="responses-table">
                     <thead>
                       <tr>
-                        <th>Product Name</th>
-                        <th>Vendor</th>
-                        <th>Source</th>
-                        <th>Risk Level</th>
+                        <th>Product</th>
+                        <th>Risk</th>
                         <th>CVE</th>
-                        <th>Deployed in KE?</th>
-                        <th>Location/Site</th>
+                        <th>Deployed</th>
+                        <th>Site</th>
                         <th>Status</th>
-                        <th>Vendor Contacted</th>
+                        <th>Vendor Contact</th>
                         <th>Patching</th>
                         <th>Compensatory Controls</th>
                         <th>Comments</th>
                         <th>Updated</th>
                       </tr>
-                      <tr>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                        <th style={{textAlign: 'center'}}>
-                          <div className="d-flex justify-content-around">
-                            <small>Est. Release Date</small>
-                            <small>Implementation Date</small>
-                          </div>
-                        </th>
-                        <th></th>
-                        <th></th>
-                        <th></th>
-                      </tr>
                     </thead>
                     <tbody>
-                        {filteredResponses.map((response, index) => (
-                        <tr 
-                          key={response.id || index} 
-                          id={`entry-${response.original_entry_id || response.id}`}
-                          className={`${getEntryStatusColor(response)} ${isRecentlyUpdated(response.updated_at) ? 'border-primary border-2' : ''} ${highlightedEntryId === (response.original_entry_id || response.id) ? 'table-warning' : ''}`}
-                          style={highlightedEntryId === (response.original_entry_id || response.id) ? { 
-                            backgroundColor: '#fff3cd', 
-                            border: '2px solid #ffc107',
-                            animation: 'pulse 2s infinite'
-                          } : {}}
-                        >
-                          <td>
-                            <small>{response.product_name || 'N/A'}</small>
-                            {isRecentlyUpdated(response.updated_at) && (
-                              <span className="badge bg-primary ms-1" style={{fontSize: '10px'}}>
-                                <i className="fas fa-clock"></i> Updated
+                      {filteredResponses.map((response, index) => {
+                        const entryId = response.original_entry_id || response.id;
+                        const riskLevel = response.risk_level || response.original_risk_level;
+                        const riskClass = getRiskClass(riskLevel);
+                        const recent = isRecentlyUpdated(response.updated_at);
+                        const highlighted = highlightedEntryId === entryId;
+                        const rowClasses = [
+                          getRowStateClass(response),
+                          recent ? 'row-recent' : '',
+                          highlighted ? 'row-highlighted' : ''
+                        ].filter(Boolean).join(' ');
+
+                        return (
+                          <tr key={response.id || index} id={`entry-${entryId}`} className={rowClasses}>
+                            <td>
+                              <div className="cell-primary">
+                                {response.product_name || 'N/A'}
+                                {recent && (
+                                  <span className="updated-badge">
+                                    <i className="fas fa-clock"></i>Updated
+                                  </span>
+                                )}
+                              </div>
+                              <div className="cell-muted">{response.vendor_name || response.oem_vendor || 'N/A'}</div>
+                              {response.source && (
+                                <a href={response.source} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontSize: '0.78rem' }}>
+                                  {response.source.includes('cisa.gov') ? 'CISA Advisory' : 'Source Link'}
+                                </a>
+                              )}
+                            </td>
+                            <td><span className={`risk-chip risk-${riskClass}`}>{riskLevel || 'N/A'}</span></td>
+                            <td className="cell-muted cve-cell" title={response.cve || ''}>{response.cve || 'N/A'}</td>
+                            <td>
+                              <span className={`deployed-chip ${response.deployed_in_ke === 'Y' ? 'yes' : 'no'}`}>
+                                {response.deployed_in_ke === 'Y' ? 'Yes' : 'No'}
                               </span>
-                            )}
-                          </td>
-                          <td>
-                            <small>{response.vendor_name || response.oem_vendor || 'N/A'}</small>
-                          </td>
-                          <td>
-                            {response.source ? (
-                              <a href={response.source} target="_blank" rel="noopener noreferrer" className="text-primary">
-                                <small>{response.source.includes('cisa.gov') ? 'CISA Advisory' : 'Source Link'}</small>
-                              </a>
-                            ) : (
-                              <small className="text-muted">N/A</small>
-                            )}
-                          </td>
-                          <td>
-                            <span className={`badge ${
-                              response.risk_level === 'Critical' ? 'bg-danger' :
-                              response.risk_level === 'High' ? 'bg-warning text-dark' :
-                              response.risk_level === 'Medium' ? 'bg-info text-dark' :
-                                response.risk_level === 'Low' ? 'bg-success' : 
-                                response.original_risk_level === 'Critical' ? 'bg-danger' :
-                                response.original_risk_level === 'High' ? 'bg-warning text-dark' :
-                                response.original_risk_level === 'Medium' ? 'bg-info text-dark' :
-                                response.original_risk_level === 'Low' ? 'bg-success' : 'bg-secondary'
-                              }`}>
-                                {response.risk_level || response.original_risk_level || 'N/A'}
-                            </span>
-                          </td>
-                          <td>
-                            <small>{response.cve || 'N/A'}</small>
-                          </td>
-                          <td>
-                            <span className={`badge ${response.deployed_in_ke === 'Y' ? 'bg-success' : 'bg-secondary'}`}>
-                              {response.deployed_in_ke === 'Y' ? 'Yes' : 'No'}
-                            </span>
-                          </td>
-                          <td>
-                            <small>
+                            </td>
+                            <td className="cell-muted">
                               {response.deployed_in_ke === 'Y' && Array.isArray(response.sites) && response.sites.length > 0
                                 ? response.sites.join(', ')
                                 : 'N/A'}
-                            </small>
-                          </td>
-                          <td>
-                            <small>{response.deployed_in_ke === 'Y' ? (response.current_status || 'N/A') : 'N/A'}</small>
-                          </td>
-                          <td>
-                            <small>{response.deployed_in_ke === 'Y' ? (response.vendor_contacted || 'N/A') : 'N/A'}</small>
-                            {response.deployed_in_ke === 'Y' && response.vendor_contacted === 'Y' && response.vendor_contact_date && (
-                              <div><small className="text-muted">Contact Date: {formatDate(response.vendor_contact_date)}</small></div>
-                            )}
-                          </td>
-                          <td>
-                            <div className="d-flex gap-1">
-                              <div className="flex-fill">
-                                {response.deployed_in_ke === 'Y' && response.patching_est_release_date ? (
-                                  <small>{formatDate(response.patching_est_release_date)}</small>
-                                ) : (
-                                  <small className="text-muted">N/A</small>
-                                )}
+                            </td>
+                            <td>
+                              {response.deployed_in_ke === 'Y' ? (
+                                <span className="status-chip">{response.current_status || 'N/A'}</span>
+                              ) : (
+                                <span className="cell-muted">N/A</span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="cell-muted">{response.deployed_in_ke === 'Y' ? (response.vendor_contacted || 'N/A') : 'N/A'}</div>
+                              {response.deployed_in_ke === 'Y' && response.vendor_contacted === 'Y' && response.vendor_contact_date && (
+                                <div className="cell-muted">Contact: {formatDate(response.vendor_contact_date)}</div>
+                              )}
+                            </td>
+                            <td>
+                              <div className="patching-cell">
+                                <span>Est: <strong>{response.deployed_in_ke === 'Y' && response.patching_est_release_date ? formatDate(response.patching_est_release_date) : 'N/A'}</strong></span>
+                                <span>Impl: <strong>{response.deployed_in_ke === 'Y' && response.implementation_date ? formatDate(response.implementation_date) : 'N/A'}</strong></span>
                               </div>
-                              <div className="flex-fill">
-                                {response.deployed_in_ke === 'Y' && response.implementation_date ? (
-                                  <small>{formatDate(response.implementation_date)}</small>
-                                ) : (
-                                  <small className="text-muted">N/A</small>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-                          <td>
-                            <small>{response.deployed_in_ke === 'Y' ? (response.compensatory_controls_provided || 'N/A') : 'N/A'}</small>
-                            {response.deployed_in_ke === 'Y' && response.compensatory_controls_provided === 'Y' && response.compensatory_controls_details && (
-                              <div><small className="text-muted">{response.compensatory_controls_details}</small></div>
-                            )}
-                          </td>
-                          <td>
-                            {response.comments ? (
-                              <span title={response.comments}>
-                                {response.comments.length > 50 ? 
-                                  response.comments.substring(0, 50) + '...' : 
-                                  response.comments}
-                              </span>
-                            ) : (
-                              <span className="text-muted">No comments</span>
-                            )}
-                          </td>
-                          <td>
-                            <small>{formatDate(response.updated_at) || 'N/A'}</small>
-                            {isRecentlyUpdated(response.updated_at) && (
-                              <div>
-                                <small className="text-primary">
-                                  <i className="fas fa-pulse"></i> {formatTimeAgo(new Date(response.updated_at))}
-                                </small>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td>
+                              <div className="cell-muted">{response.deployed_in_ke === 'Y' ? (response.compensatory_controls_provided || 'N/A') : 'N/A'}</div>
+                              {response.deployed_in_ke === 'Y' && response.compensatory_controls_provided === 'Y' && response.compensatory_controls_details && (
+                                <div className="cell-muted">{response.compensatory_controls_details}</div>
+                              )}
+                            </td>
+                            <td className="comments-cell">
+                              {response.comments ? (
+                                <span title={response.comments}>
+                                  {response.comments.length > 50 ?
+                                    response.comments.substring(0, 50) + '...' :
+                                    response.comments}
+                                </span>
+                              ) : (
+                                <span className="cell-muted">No comments</span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="cell-muted">{formatDate(response.updated_at) || 'N/A'}</div>
+                              {recent && (
+                                <div className="cell-muted" style={{ color: 'var(--accent)' }}>
+                                  <i className="fas fa-arrows-rotate"></i> {formatTimeAgo(new Date(response.updated_at))}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
-                </>
-              ) : (
-                <div className="text-center py-4">
-                  <i className="fas fa-inbox fa-3x text-muted mb-3"></i>
-                  <h5>
-                    {filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted 
-                      ? 'No Matching Responses' 
-                      : 'No Responses Yet'}
-                  </h5>
-                  <p className="text-muted">
-                    {filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted
-                      ? 'No responses match your current filters. Try adjusting your search criteria.'
-                      : 'This team hasn\'t submitted any responses for this sheet.'}
-                  </p>
-                  {(filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted) && (
-                    <button 
-                      className="btn btn-outline-secondary btn-sm"
-                      onClick={clearFilters}
-                    >
-                      <i className="fas fa-times me-1"></i>
-                      Clear Filters
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+              </>
+            ) : (
+              <div className="text-center py-5">
+                <i className="fas fa-inbox fa-3x text-muted mb-3"></i>
+                <h5>
+                  {filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted
+                    ? 'No Matching Responses'
+                    : 'No Responses Yet'}
+                </h5>
+                <p className="text-muted">
+                  {filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted
+                    ? 'No responses match your current filters. Try adjusting your search criteria.'
+                    : 'This team hasn\'t submitted any responses for this sheet.'}
+                </p>
+                {(filters.searchTerm || filters.riskLevel || filters.deployedInKE || filters.vendorContacted) && (
+                  <button
+                    className="btn btn-outline-secondary btn-sm"
+                    onClick={clearFilters}
+                  >
+                    <i className="fas fa-times me-1"></i>
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

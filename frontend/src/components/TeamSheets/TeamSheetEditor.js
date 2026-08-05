@@ -4,6 +4,7 @@ import sheetService from '../../services/sheetService';
 import authService from '../../services/authService';
 import TagInput from '../common/TagInput';
 import '../common/PageHeader.css';
+import './TeamSheetEditor.css';
 
 const TeamSheetEditor = () => {
   const { sheetId } = useParams();
@@ -705,15 +706,6 @@ const TeamSheetEditor = () => {
 
   return (
     <div className="container-fluid p-4">
-      <style>
-        {`
-          @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(255, 193, 7, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(255, 193, 7, 0); }
-          }
-        `}
-      </style>
       <div className="row">
         <div className="col-12">
           <div className="page-header">
@@ -829,376 +821,295 @@ const TeamSheetEditor = () => {
           )}
 
           {/* Help text for form behavior */}
-          <div className="alert alert-info" role="alert">
-            <i className="fas fa-info-circle me-2"></i>
-            <strong>Form Guidelines:</strong>
-            <ul className="mb-0 mt-2">
-              <li>When <strong>"Deployed in KE?"</strong> is set to <strong>"No"</strong>, all other fields will automatically be marked as "N/A"</li>
-              <li><strong>Risk Level</strong> and <strong>CVE</strong> are read-only and determined by the source data</li>
-              <li><strong>Site</strong> field is only available when deployed in KE - add every site where this product is deployed (e.g. a Distribution team may add several)</li>
-              <li><strong>Vendor Contact Date</strong> appears only when "Vendor Contacted" is "Yes"</li>
-              <li><strong>Estimated Time</strong> appears only when "Compensatory Controls Provided" is "Yes"</li>
-              <li>Date fields will only appear when their prerequisite conditions are met</li>
-              <li>Use <strong>"Save Draft"</strong> to save your progress without submitting</li>
+          <div className="editor-guidelines">
+            <div className="editor-guidelines-title">
+              <i className="fas fa-circle-info"></i>
+              Form Guidelines
+            </div>
+            <ul className="editor-guidelines-grid">
+              <li><i className="fas fa-check"></i><span>When <strong>"Deployed in KE?"</strong> is set to <strong>"No"</strong>, the card collapses - no other fields are needed for that entry</span></li>
+              <li><i className="fas fa-check"></i><span><strong>Risk Level</strong> and <strong>CVE</strong> are read-only and determined by the source data</span></li>
+              <li><i className="fas fa-check"></i><span><strong>Site</strong> is only shown when deployed - add every site where this product is deployed</span></li>
+              <li><i className="fas fa-check"></i><span><strong>Vendor Contact Date</strong> appears only when "Vendor Contacted" is "Yes"</span></li>
+              <li><i className="fas fa-check"></i><span><strong>Estimated Time</strong> appears only when "Compensatory Controls Provided" is "Yes"</span></li>
+              <li><i className="fas fa-check"></i><span>Date fields only appear once their prerequisite conditions are met</span></li>
+              <li><i className="fas fa-check"></i><span>Use <strong>"Save Draft"</strong> to save your progress without submitting</span></li>
               {sheet.assignment_status === 'completed' && (
-                                        <li><strong>Status, Comments, and Implementation Date</strong> can be updated even after sheet submission using the "Update Status/Comments/Date" button</li>
+                <li><i className="fas fa-check"></i><span><strong>Status, Comments, and Implementation Date</strong> can still be updated after submission via "Update Status/Comments/Date"</span></li>
               )}
             </ul>
           </div>
 
-          {/* Entries Table */}
-          <div className="card">
-            <div className="card-header">
-              <h5 className="card-title mb-0">
-                Sheet Entries 
-                <span className="ms-2 badge bg-secondary">
-                  {displayMode === 'edited' ? 'Edited Only' : 'All Entries'}
+          {/* Entries - one card per product instead of a 13-column table.
+              Each card only shows the fields relevant to its current state;
+              entries with "Deployed in KE? = No" collapse to a single line
+              since every other field is forced to N/A/cleared for them
+              anyway (see handleResponseChange above). */}
+          <div className="entries-panel">
+            <div className="entries-panel-header">
+              <h3 className="entries-panel-title">
+                <i className="fas fa-list-check"></i>
+                Sheet Entries
+                <span className="entries-panel-count">
+                  {displayMode === 'edited' ? 'Edited Only' : 'All Entries'} · {getCurrentEntries().length} of {entries.length}
                 </span>
-                <span className="ms-2 text-muted">
-                  ({getCurrentEntries().length} of {entries.length} entries)
-                </span>
-              </h5>
+              </h3>
+              <div className="entries-toolbar">
+                <label htmlFor="sort-by-select">Sort by</label>
+                <select
+                  id="sort-by-select"
+                  value={sortConfig.column || ''}
+                  onChange={(e) => handleSort(e.target.value || null)}
+                >
+                  <option value="">Default order</option>
+                  <option value="vendor">Vendor</option>
+                  <option value="product">Product Name</option>
+                  <option value="risk">Risk Level</option>
+                  <option value="deployed">Deployed in KE</option>
+                  <option value="impl_date">Implementation Date</option>
+                  <option value="status">Status</option>
+                </select>
+                <button
+                  type="button"
+                  className={`sort-direction-btn ${sortConfig.direction}`}
+                  onClick={() => sortConfig.column && handleSort(sortConfig.column)}
+                  disabled={!sortConfig.column}
+                  title="Toggle sort direction"
+                >
+                  <i className="fas fa-arrow-up"></i>
+                </button>
+              </div>
             </div>
-            <div className="card-body p-0">
-              <div className="table-responsive">
-                <table className="table table-hover mb-0">
-                  <thead className="table-light">
-                    <tr>
-                      <th
-                        style={{ minWidth: '120px', cursor: 'pointer' }}
-                        onClick={() => handleSort('vendor')}
-                      >
-                        OEM/Vendor {sortConfig.column === 'vendor' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
-                      </th>
-                      <th
-                        style={{ minWidth: '120px', cursor: 'pointer' }}
-                        onClick={() => handleSort('product')}
-                      >
-                        Product Name {sortConfig.column === 'product' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
-                      </th>
-                      <th style={{minWidth: '150px'}}>Source</th>
-                      <th
-                        style={{ minWidth: '80px', cursor: 'pointer' }}
-                        onClick={() => handleSort('risk')}
-                      >
-                        Risk Level {sortConfig.column === 'risk' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
-                      </th>
-                      <th style={{minWidth: '100px'}}>CVE</th>
-                      <th
-                        style={{ minWidth: '120px', cursor: 'pointer' }}
-                        onClick={() => handleSort('deployed')}
-                      >
-                        Deployed in KE {sortConfig.column === 'deployed' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
-                      </th>
-                      <th style={{minWidth: '160px'}}>Site</th>
-                      <th
-                        style={{ minWidth: '200px', cursor: 'pointer' }}
-                        onClick={() => handleSort('impl_date')}
-                      >
-                        Patching {sortConfig.column === 'impl_date' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
-                      </th>
-                      <th style={{minWidth: '120px'}}>Vendor Contacted</th>
-                      <th style={{minWidth: '150px'}}>Compensatory Controls</th>
-                      <th
-                        style={{ minWidth: '100px', cursor: 'pointer' }}
-                        onClick={() => handleSort('status')}
-                      >
-                        Status {sortConfig.column === 'status' && (sortConfig.direction === 'asc' ? '▲' : '▼')}
-                      </th>
-                      <th style={{minWidth: '150px'}}>Comments</th>
-                      <th style={{minWidth: '100px'}}>Month/Year</th>
-                    </tr>
-                    <tr>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                      <th style={{textAlign: 'center'}}>
-                        <div className="d-flex justify-content-around">
-                          <small>Est. Release Date</small>
-                          <small>Implementation Date</small>
-                        </div>
-                      </th>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortEntries(getCurrentEntries()).map((entry) => (
-                      <tr 
-                        key={entry.id}
-                        id={`entry-${entry.original_entry_id || entry.id}`}
-                        className={highlightedEntryId === (entry.original_entry_id || entry.id) ? 'table-warning' : ''}
-                        style={highlightedEntryId === (entry.original_entry_id || entry.id) ? { 
-                          backgroundColor: '#fff3cd', 
-                          border: '2px solid #ffc107',
-                          animation: 'pulse 2s infinite'
-                        } : {}}
-                      >
-                        {/* OEM/Vendor */}
-                        <td style={{fontSize: '0.85rem'}}>
-                          <strong>{entry.vendor_name || entry.oem_vendor || 'N/A'}</strong>
-                        </td>
-                        
-                        {/* Product Name */}
-                        <td style={{fontSize: '0.85rem'}}>
-                          <strong>{entry.product_name || 'N/A'}</strong>
-                          {entry.product_category && (
-                            <small className="d-block text-muted">
-                              {entry.product_category}
-                            </small>
-                          )}
-                        </td>
-                        
-                        {/* Source */}
-                        <td style={{fontSize: '0.85rem'}}>
-                          {entry.source ? (
-                            <a href={entry.source} target="_blank" rel="noopener noreferrer" className="text-primary">
+
+            <div className="entries-list">
+              {sortEntries(getCurrentEntries()).map((entry) => {
+                const entryId = entry.original_entry_id || entry.id;
+                const r = responses[entryId] || {};
+                const isCompleted = sheet.assignment_status === 'completed';
+                const notDeployed = r.deployed_in_ke === 'N';
+                const riskLevel = entry.original_risk_level || entry.risk_level;
+                const riskClass = riskLevel ? riskLevel.toLowerCase() : 'unknown';
+                const isHighlighted = highlightedEntryId === entryId;
+
+                return (
+                  <div
+                    key={entry.id}
+                    id={`entry-${entryId}`}
+                    className={`entry-card risk-${riskClass}${isHighlighted ? ' entry-card-highlighted' : ''}`}
+                  >
+                    <div className="entry-card-header">
+                      <div className="entry-card-identity">
+                        <h4 className="entry-card-product">{entry.product_name || 'N/A'}</h4>
+                        <div className="entry-card-meta">
+                          <span><i className="fas fa-industry"></i>{entry.vendor_name || entry.oem_vendor || 'N/A'}</span>
+                          {entry.source && (
+                            <a href={entry.source} target="_blank" rel="noopener noreferrer">
+                              <i className="fas fa-arrow-up-right-from-square"></i>
                               {entry.source.includes('cisa.gov') ? 'CISA Advisory' : 'Source Link'}
                             </a>
-                          ) : (
-                            <span className="text-muted">N/A</span>
                           )}
-                        </td>
-                        
-                        {/* Risk Level */}
-                        <td>
-                          <span className={`badge ${
-                            (entry.original_risk_level || entry.risk_level) === 'Critical' ? 'bg-danger' :
-                            (entry.original_risk_level || entry.risk_level) === 'High' ? 'bg-warning text-dark' :
-                            (entry.original_risk_level || entry.risk_level) === 'Medium' ? 'bg-info' :
-                            (entry.original_risk_level || entry.risk_level) === 'Low' ? 'bg-success' :
-                            'bg-secondary'
-                          }`} style={{fontSize: '0.75rem'}}>
-                            {entry.original_risk_level || entry.risk_level || 'N/A'}
-                          </span>
-                        </td>
-                        
-                        {/* CVE */}
-                        <td style={{fontSize: '0.85rem'}}>
-                          <span className="text-muted">{entry.cve || 'N/A'}</span>
-                        </td>
-                        
-                        {/* Deployed in KE */}
-                        <td>
+                          {sheet && sheet.month_year && (
+                            <span>
+                              <i className="fas fa-calendar"></i>
+                              {new Date(sheet.month_year).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="entry-card-tags">
+                        <span className={`risk-chip risk-${riskClass}`}>{riskLevel || 'N/A'}</span>
+                        {entry.cve && <span className="cve-chip" title={entry.cve}>{entry.cve}</span>}
+                      </div>
+                    </div>
+
+                    {/* Deployed in KE - always visible and editable */}
+                    <div className="entry-card-body">
+                      <div className="field-group">
+                        <label className="field-label" htmlFor={`deployed-${entryId}`}>Deployed in KE?</label>
+                        <select
+                          id={`deployed-${entryId}`}
+                          value={r.deployed_in_ke || 'N'}
+                          onChange={(e) => handleResponseChange(entryId, 'deployed_in_ke', e.target.value)}
+                          disabled={isCompleted}
+                        >
+                          <option value="Y">Yes</option>
+                          <option value="N">No</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {notDeployed ? (
+                      <>
+                        <div className="entry-card-not-deployed">
+                          <i className="fas fa-circle-minus"></i>
+                          Not deployed in KE - no further action needed for this entry.
+                        </div>
+                        {/* Comments stays editable even when not deployed - matches
+                            handleResponseChange, which never touches this field. */}
+                        <div className="entry-card-body">
+                          <div className="field-group field-group-full">
+                            <label className="field-label">Comments</label>
+                            <textarea
+                              rows="2"
+                              placeholder="Add any notes..."
+                              value={r.comments || ''}
+                              onChange={(e) => handleResponseChange(entryId, 'comments', e.target.value)}
+                              disabled={false}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="entry-card-body">
+                        <div className="field-group field-group-wide">
+                          <label className="field-label">Site(s)</label>
+                          <TagInput
+                            value={r.sites || []}
+                            onChange={(sites) => handleResponseChange(entryId, 'sites', sites)}
+                            disabled={isCompleted}
+                            placeholder="Add site..."
+                          />
+                        </div>
+
+                        <div className="field-group">
+                          <label className="field-label">Vendor Contacted</label>
                           <select
-                            className="form-select form-select-sm"
-                            style={{fontSize: '0.85rem'}}
-                                                          value={responses[entry.original_entry_id]?.deployed_in_ke || 'N'}
-                            onChange={(e) => handleResponseChange(entry.original_entry_id, 'deployed_in_ke', e.target.value)}
-                            disabled={sheet.assignment_status === 'completed'}
+                            value={r.vendor_contacted || ''}
+                            onChange={(e) => handleResponseChange(entryId, 'vendor_contacted', e.target.value)}
+                            disabled={isCompleted}
                           >
+                            <option value="">Select</option>
                             <option value="Y">Yes</option>
                             <option value="N">No</option>
                           </select>
-                        </td>
+                        </div>
 
-                        {/* Site(s) - only applicable when deployed in KE */}
-                        <td>
-                          {responses[entry.original_entry_id]?.deployed_in_ke === 'N' ? (
-                            <span className="text-muted small">N/A</span>
-                          ) : (
-                            <TagInput
-                              value={responses[entry.original_entry_id]?.sites || []}
-                              onChange={(sites) => handleResponseChange(entry.original_entry_id, 'sites', sites)}
-                              disabled={sheet.assignment_status === 'completed'}
-                              placeholder="Add site..."
+                        {r.vendor_contacted === 'Y' && (
+                          <div className="field-group">
+                            <label className="field-label">Vendor Contact Date</label>
+                            <input
+                              type="date"
+                              value={r.vendor_contact_date || ''}
+                              onChange={(e) => handleResponseChange(entryId, 'vendor_contact_date', e.target.value)}
+                              disabled={isCompleted}
                             />
-                          )}
-                        </td>
+                          </div>
+                        )}
 
-                        {/* Patching (Est. Release Date & Implementation Date) */}
-                        <td>
-                          <div className="d-flex gap-1">
-                            <div className="flex-fill">
-                              {responses[entry.original_entry_id]?.deployed_in_ke === 'N' ? (
-                                <span className="text-muted small">N/A</span>
-                              ) : (responses[entry.original_entry_id]?.vendor_contacted === 'Y' || responses[entry.original_entry_id]?.current_status === 'In Progress') ? (
-                                <input
-                                  type="date"
-                                  className="form-control form-control-sm"
-                                  value={responses[entry.original_entry_id]?.patching_est_release_date || ''}
-                                  onChange={(e) => handleResponseChange(entry.original_entry_id, 'patching_est_release_date', e.target.value)}
-                                  disabled={sheet.assignment_status === 'completed'}
-                                  style={{fontSize: '0.75rem'}}
-                                />
-                              ) : (
-                                <span className="text-muted small">Date</span>
-                              )}
-                            </div>
-                            <div className="flex-fill">
-                              {responses[entry.original_entry_id]?.deployed_in_ke === 'N' ? (
-                                <span className="text-muted small">N/A</span>
-                              ) : ['In Progress', 'Completed', 'Blocked'].includes(responses[entry.original_entry_id]?.current_status) ? (
-                                <div>
-                                  <input
-                                    type="date"
-                                    className={`form-control form-control-sm ${sheet.assignment_status === 'completed' ? 'border-warning' : ''}`}
-                                    value={responses[entry.original_entry_id]?.implementation_date || ''}
-                                    onChange={(e) => handleResponseChange(entry.original_entry_id, 'implementation_date', e.target.value)}
-                                    disabled={false} // Always allow implementation date updates
-                                    style={{fontSize: '0.75rem'}}
-                                  />
-                                  {sheet.assignment_status === 'completed' && (
-                                    <small className="text-warning d-block mt-1">
-                                      <i className="fas fa-edit"></i> Editable after submission
-                                    </small>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-muted small">Date</span>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        
-                        {/* Vendor Contacted */}
-                        <td>
-                          {responses[entry.original_entry_id]?.deployed_in_ke === 'N' ? (
-                            <span className="text-muted">N/A</span>
-                          ) : (
-                            <>
-                              <select
-                                className="form-select form-select-sm"
-                                style={{fontSize: '0.85rem'}}
-                                value={responses[entry.original_entry_id]?.vendor_contacted || ''}
-                                onChange={(e) => handleResponseChange(entry.original_entry_id, 'vendor_contacted', e.target.value)}
-                                disabled={sheet.assignment_status === 'completed'}
-                              >
-                                <option value="">Select</option>
-                                <option value="Y">Yes</option>
-                                <option value="N">No</option>
-                              </select>
-                              {responses[entry.original_entry_id]?.vendor_contacted === 'Y' && (
-                                <input
-                                  type="date"
-                                  className="form-control form-control-sm mt-1"
-                                  value={responses[entry.original_entry_id]?.vendor_contact_date || ''}
-                                  onChange={(e) => handleResponseChange(entry.original_entry_id, 'vendor_contact_date', e.target.value)}
-                                  disabled={sheet.assignment_status === 'completed'}
-                                  style={{fontSize: '0.75rem'}}
-                                />
-                              )}
-                            </>
-                          )}
-                        </td>
-                        
-                        {/* Compensatory Controls */}
-                        <td>
-                          {responses[entry.original_entry_id]?.deployed_in_ke === 'N' ? (
-                            <span className="text-muted">N/A</span>
-                          ) : (
-                            <>
-                              <select
-                                className="form-select form-select-sm"
-                                style={{fontSize: '0.85rem'}}
-                                value={responses[entry.original_entry_id]?.compensatory_controls_provided || ''}
-                                onChange={(e) => handleResponseChange(entry.original_entry_id, 'compensatory_controls_provided', e.target.value)}
-                                disabled={sheet.assignment_status === 'completed'}
-                              >
-                                <option value="">Select</option>
-                                <option value="Y">Yes</option>
-                                <option value="N">No</option>
-                                <option value="N/A">Not Applicable</option>
-                              </select>
-                              {responses[entry.original_entry_id]?.compensatory_controls_provided === 'Y' && (
-                                <>
-                                  <textarea
-                                    className="form-control form-control-sm mt-1"
-                                    rows="1"
-                                    placeholder="Control details..."
-                                    value={responses[entry.original_entry_id]?.compensatory_controls_details || ''}
-                                    onChange={(e) => handleResponseChange(entry.original_entry_id, 'compensatory_controls_details', e.target.value)}
-                                    disabled={sheet.assignment_status === 'completed'}
-                                    style={{fontSize: '0.75rem'}}
-                                  />
-                                  <input
-                                    type="text"
-                                    className="form-control form-control-sm mt-1"
-                                    placeholder="Est. time"
-                                    value={responses[entry.original_entry_id]?.estimated_time || ''}
-                                    onChange={(e) => handleResponseChange(entry.original_entry_id, 'estimated_time', e.target.value)}
-                                    disabled={sheet.assignment_status === 'completed'}
-                                    style={{fontSize: '0.75rem'}}
-                                  />
-                                </>
-                              )}
-                            </>
-                          )}
-                        </td>
-                        
-                        {/* Status */}
-                        <td>
-                          {responses[entry.original_entry_id]?.deployed_in_ke === 'N' ? (
-                            <span className="text-muted">N/A</span>
-                          ) : (
-                            <div>
-                              <select
-                                className={`form-select form-select-sm ${sheet.assignment_status === 'completed' ? 'border-warning' : ''}`}
-                                style={{fontSize: '0.85rem'}}
-                                value={responses[entry.original_entry_id]?.current_status || ''}
-                                onChange={(e) => handleResponseChange(entry.original_entry_id, 'current_status', e.target.value)}
-                                disabled={false} // Always allow status updates
-                              >
-                                <option value="">Select Status</option>
-                                <option value="Not Started">Not Started</option>
-                                <option value="In Progress">In Progress</option>
-                                <option value="Blocked">Blocked</option>
-                                <option value="Completed">Completed</option>
-                              </select>
-                              {sheet.assignment_status === 'completed' && (
-                                <small className="text-warning d-block mt-1">
-                                  <i className="fas fa-edit"></i> Editable after submission
-                                </small>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                        
-                        {/* Comments */}
-                        <td>
-                          <div>
-                            <textarea
-                              className={`form-control form-control-sm ${sheet.assignment_status === 'completed' ? 'border-warning' : ''}`}
-                              rows="1"
-                              placeholder="Comments"
-                              value={responses[entry.original_entry_id]?.comments || ''}
-                              onChange={(e) => handleResponseChange(entry.original_entry_id, 'comments', e.target.value)}
-                              disabled={false} // Always allow comments updates
-                              style={{fontSize: '0.75rem'}}
+                        {(r.vendor_contacted === 'Y' || r.current_status === 'In Progress') && (
+                          <div className="field-group">
+                            <label className="field-label">Patching Est. Release Date</label>
+                            <input
+                              type="date"
+                              value={r.patching_est_release_date || ''}
+                              onChange={(e) => handleResponseChange(entryId, 'patching_est_release_date', e.target.value)}
+                              disabled={isCompleted}
                             />
-                            {sheet.assignment_status === 'completed' && (
-                              <small className="text-warning d-block mt-1">
-                                <i className="fas fa-edit"></i> Editable after submission
-                              </small>
-                            )}
                           </div>
-                        </td>
-                        
-                        {/* Month/Year */}
-                        <td style={{fontSize: '0.85rem'}}>
-                          {sheet && sheet.month_year ? (
-                            <span className="text-info">
-                              {new Date(sheet.month_year).toLocaleDateString('en-US', { 
-                                month: 'short', 
-                                year: 'numeric' 
-                              })}
-                            </span>
-                          ) : (
-                            <span className="text-muted">N/A</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        )}
+
+                        {['In Progress', 'Completed', 'Blocked'].includes(r.current_status) && (
+                          <div className="field-group">
+                            <label className="field-label">
+                              Implementation Date
+                              {isCompleted && <span className="field-optional-hint">(editable)</span>}
+                            </label>
+                            <input
+                              type="date"
+                              value={r.implementation_date || ''}
+                              onChange={(e) => handleResponseChange(entryId, 'implementation_date', e.target.value)}
+                              disabled={false} // Always allow implementation date updates
+                            />
+                          </div>
+                        )}
+
+                        <div className="field-group">
+                          <label className="field-label">Compensatory Controls</label>
+                          <select
+                            value={r.compensatory_controls_provided || ''}
+                            onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_provided', e.target.value)}
+                            disabled={isCompleted}
+                          >
+                            <option value="">Select</option>
+                            <option value="Y">Yes</option>
+                            <option value="N">No</option>
+                            <option value="N/A">Not Applicable</option>
+                          </select>
+                        </div>
+
+                        {r.compensatory_controls_provided === 'Y' && (
+                          <>
+                            <div className="field-group field-group-wide">
+                              <label className="field-label">Control Details</label>
+                              <textarea
+                                rows="2"
+                                placeholder="Describe the compensatory control..."
+                                value={r.compensatory_controls_details || ''}
+                                onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_details', e.target.value)}
+                                disabled={isCompleted}
+                              />
+                            </div>
+                            <div className="field-group">
+                              <label className="field-label">Estimated Time</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. 2 weeks"
+                                value={r.estimated_time || ''}
+                                onChange={(e) => handleResponseChange(entryId, 'estimated_time', e.target.value)}
+                                disabled={isCompleted}
+                              />
+                            </div>
+                          </>
+                        )}
+
+                        <div className="field-group status-select-wrap">
+                          <label className="field-label">
+                            Status
+                            {isCompleted && <span className="field-optional-hint">(editable)</span>}
+                          </label>
+                          <select
+                            className={
+                              r.current_status === 'Completed' ? 'status-completed' :
+                              r.current_status === 'In Progress' ? 'status-in-progress' :
+                              r.current_status === 'Blocked' ? 'status-blocked' : ''
+                            }
+                            value={r.current_status || ''}
+                            onChange={(e) => handleResponseChange(entryId, 'current_status', e.target.value)}
+                            disabled={false} // Always allow status updates
+                          >
+                            <option value="">Select Status</option>
+                            <option value="Not Started">Not Started</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Blocked">Blocked</option>
+                            <option value="Completed">Completed</option>
+                          </select>
+                        </div>
+
+                        <div className="field-group field-group-full">
+                          <label className="field-label">
+                            Comments
+                            {isCompleted && <span className="field-optional-hint">(editable)</span>}
+                          </label>
+                          <textarea
+                            rows="2"
+                            placeholder="Add any notes..."
+                            value={r.comments || ''}
+                            onChange={(e) => handleResponseChange(entryId, 'comments', e.target.value)}
+                            disabled={false} // Always allow comments updates
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {isCompleted && (
+                      <div className="entry-card-footer">
+                        <span><i className="fas fa-lock me-1"></i>Sheet submitted - most fields are locked</span>
+                        <span>Status, Implementation Date and Comments stay editable</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
