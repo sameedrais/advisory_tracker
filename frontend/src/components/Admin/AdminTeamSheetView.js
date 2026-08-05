@@ -246,6 +246,11 @@ const AdminTeamSheetView = () => {
 
   const getRiskClass = (level) => (level ? level.toLowerCase() : 'unknown');
 
+  // Yes/No/N-A chip helper, used so Vendor Contacted and Compensatory
+  // Controls read the same way as the Deployed column instead of raw text.
+  const ynChipClass = (value) => (value === 'Y' ? 'yes' : value === 'N' ? 'no' : 'na');
+  const ynChipLabel = (value) => (value === 'Y' ? 'Yes' : value === 'N' ? 'No' : 'N/A');
+
   // Client-side summary tiles for this team's responses, mirroring the
   // stat cards on the All Entries page.
   const computeStats = () => {
@@ -615,9 +620,11 @@ const AdminTeamSheetView = () => {
                               )}
                             </td>
                             <td>
-                              <div className="cell-muted">{response.deployed_in_ke === 'Y' ? (response.vendor_contacted || 'N/A') : 'N/A'}</div>
+                              <span className={`deployed-chip ${ynChipClass(response.deployed_in_ke === 'Y' ? response.vendor_contacted : null)}`}>
+                                {response.deployed_in_ke === 'Y' ? ynChipLabel(response.vendor_contacted) : 'N/A'}
+                              </span>
                               {response.deployed_in_ke === 'Y' && response.vendor_contacted === 'Y' && response.vendor_contact_date && (
-                                <div className="cell-muted">Contact: {formatDate(response.vendor_contact_date)}</div>
+                                <div className="cell-muted mt-1">Contact: {formatDate(response.vendor_contact_date)}</div>
                               )}
                             </td>
                             <td>
@@ -627,9 +634,11 @@ const AdminTeamSheetView = () => {
                               </div>
                             </td>
                             <td>
-                              <div className="cell-muted">{response.deployed_in_ke === 'Y' ? (response.compensatory_controls_provided || 'N/A') : 'N/A'}</div>
+                              <span className={`deployed-chip ${ynChipClass(response.deployed_in_ke === 'Y' ? response.compensatory_controls_provided : null)}`}>
+                                {response.deployed_in_ke === 'Y' ? ynChipLabel(response.compensatory_controls_provided) : 'N/A'}
+                              </span>
                               {response.deployed_in_ke === 'Y' && response.compensatory_controls_provided === 'Y' && response.compensatory_controls_details && (
-                                <div className="cell-muted">{response.compensatory_controls_details}</div>
+                                <div className="cell-muted mt-1">{response.compensatory_controls_details}</div>
                               )}
                             </td>
                             <td className="comments-cell">

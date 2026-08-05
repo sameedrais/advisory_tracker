@@ -827,9 +827,9 @@ const TeamSheetEditor = () => {
               Form Guidelines
             </div>
             <ul className="editor-guidelines-grid">
-              <li><i className="fas fa-check"></i><span>When <strong>"Deployed in KE?"</strong> is set to <strong>"No"</strong>, the card collapses - no other fields are needed for that entry</span></li>
+              <li><i className="fas fa-check"></i><span>When <strong>"Deployed in KE?"</strong> is set to <strong>"No"</strong>, all other fields are automatically marked as "N/A"</span></li>
               <li><i className="fas fa-check"></i><span><strong>Risk Level</strong> and <strong>CVE</strong> are read-only and determined by the source data</span></li>
-              <li><i className="fas fa-check"></i><span><strong>Site</strong> is only shown when deployed - add every site where this product is deployed</span></li>
+              <li><i className="fas fa-check"></i><span><strong>Site</strong> is only available when deployed - add every site where this product is deployed</span></li>
               <li><i className="fas fa-check"></i><span><strong>Vendor Contact Date</strong> appears only when "Vendor Contacted" is "Yes"</span></li>
               <li><i className="fas fa-check"></i><span><strong>Estimated Time</strong> appears only when "Compensatory Controls Provided" is "Yes"</span></li>
               <li><i className="fas fa-check"></i><span>Date fields only appear once their prerequisite conditions are met</span></li>
@@ -840,11 +840,9 @@ const TeamSheetEditor = () => {
             </ul>
           </div>
 
-          {/* Entries - one card per product instead of a 13-column table.
-              Each card only shows the fields relevant to its current state;
-              entries with "Deployed in KE? = No" collapse to a single line
-              since every other field is forced to N/A/cleared for them
-              anyway (see handleResponseChange above). */}
+          {/* Entries table - same 13-column layout team members already know,
+              restyled to match the rest of the app (gradient header, chips,
+              theme-aware highlight) instead of a bare Bootstrap table. */}
           <div className="entries-panel">
             <div className="entries-panel-header">
               <h3 className="entries-panel-title">
@@ -854,262 +852,268 @@ const TeamSheetEditor = () => {
                   {displayMode === 'edited' ? 'Edited Only' : 'All Entries'} · {getCurrentEntries().length} of {entries.length}
                 </span>
               </h3>
-              <div className="entries-toolbar">
-                <label htmlFor="sort-by-select">Sort by</label>
-                <select
-                  id="sort-by-select"
-                  value={sortConfig.column || ''}
-                  onChange={(e) => handleSort(e.target.value || null)}
-                >
-                  <option value="">Default order</option>
-                  <option value="vendor">Vendor</option>
-                  <option value="product">Product Name</option>
-                  <option value="risk">Risk Level</option>
-                  <option value="deployed">Deployed in KE</option>
-                  <option value="impl_date">Implementation Date</option>
-                  <option value="status">Status</option>
-                </select>
-                <button
-                  type="button"
-                  className={`sort-direction-btn ${sortConfig.direction}`}
-                  onClick={() => sortConfig.column && handleSort(sortConfig.column)}
-                  disabled={!sortConfig.column}
-                  title="Toggle sort direction"
-                >
-                  <i className="fas fa-arrow-up"></i>
-                </button>
-              </div>
             </div>
 
-            <div className="entries-list">
-              {sortEntries(getCurrentEntries()).map((entry) => {
-                const entryId = entry.original_entry_id || entry.id;
-                const r = responses[entryId] || {};
-                const isCompleted = sheet.assignment_status === 'completed';
-                const notDeployed = r.deployed_in_ke === 'N';
-                const riskLevel = entry.original_risk_level || entry.risk_level;
-                const riskClass = riskLevel ? riskLevel.toLowerCase() : 'unknown';
-                const isHighlighted = highlightedEntryId === entryId;
+            <div className="entries-table-wrap">
+              <table className="entries-table">
+                <thead>
+                  <tr>
+                    <th className="sortable" onClick={() => handleSort('vendor')}>
+                      OEM/Vendor {sortConfig.column === 'vendor' && <i className={`fas fa-caret-${sortConfig.direction === 'asc' ? 'up' : 'down'}`}></i>}
+                    </th>
+                    <th className="sortable" onClick={() => handleSort('product')}>
+                      Product Name {sortConfig.column === 'product' && <i className={`fas fa-caret-${sortConfig.direction === 'asc' ? 'up' : 'down'}`}></i>}
+                    </th>
+                    <th>Source</th>
+                    <th className="sortable" onClick={() => handleSort('risk')}>
+                      Risk Level {sortConfig.column === 'risk' && <i className={`fas fa-caret-${sortConfig.direction === 'asc' ? 'up' : 'down'}`}></i>}
+                    </th>
+                    <th>CVE</th>
+                    <th className="sortable" onClick={() => handleSort('deployed')}>
+                      Deployed in KE {sortConfig.column === 'deployed' && <i className={`fas fa-caret-${sortConfig.direction === 'asc' ? 'up' : 'down'}`}></i>}
+                    </th>
+                    <th>Site</th>
+                    <th className="sortable" onClick={() => handleSort('impl_date')}>
+                      Patching {sortConfig.column === 'impl_date' && <i className={`fas fa-caret-${sortConfig.direction === 'asc' ? 'up' : 'down'}`}></i>}
+                    </th>
+                    <th>Vendor Contacted</th>
+                    <th>Compensatory Controls</th>
+                    <th className="sortable" onClick={() => handleSort('status')}>
+                      Status {sortConfig.column === 'status' && <i className={`fas fa-caret-${sortConfig.direction === 'asc' ? 'up' : 'down'}`}></i>}
+                    </th>
+                    <th>Comments</th>
+                    <th>Month/Year</th>
+                  </tr>
+                  <tr className="entries-table-subrow">
+                    <th></th><th></th><th></th><th></th><th></th><th></th><th></th>
+                    <th>
+                      <div className="patching-subheader">
+                        <span>Est. Release</span>
+                        <span>Implementation</span>
+                      </div>
+                    </th>
+                    <th></th><th></th><th></th><th></th><th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortEntries(getCurrentEntries()).map((entry) => {
+                    const entryId = entry.original_entry_id || entry.id;
+                    const r = responses[entryId] || {};
+                    const isCompleted = sheet.assignment_status === 'completed';
+                    const notDeployed = r.deployed_in_ke === 'N';
+                    const riskLevel = entry.original_risk_level || entry.risk_level;
+                    const riskClass = riskLevel ? riskLevel.toLowerCase() : 'unknown';
+                    const isHighlighted = highlightedEntryId === entryId;
 
-                return (
-                  <div
-                    key={entry.id}
-                    id={`entry-${entryId}`}
-                    className={`entry-card risk-${riskClass}${isHighlighted ? ' entry-card-highlighted' : ''}`}
-                  >
-                    <div className="entry-card-header">
-                      <div className="entry-card-identity">
-                        <h4 className="entry-card-product">{entry.product_name || 'N/A'}</h4>
-                        <div className="entry-card-meta">
-                          <span><i className="fas fa-industry"></i>{entry.vendor_name || entry.oem_vendor || 'N/A'}</span>
-                          {entry.source && (
-                            <a href={entry.source} target="_blank" rel="noopener noreferrer">
-                              <i className="fas fa-arrow-up-right-from-square"></i>
+                    return (
+                      <tr
+                        key={entry.id}
+                        id={`entry-${entryId}`}
+                        className={isHighlighted ? 'row-highlighted' : ''}
+                      >
+                        {/* OEM/Vendor */}
+                        <td className="cell-primary">{entry.vendor_name || entry.oem_vendor || 'N/A'}</td>
+
+                        {/* Product Name */}
+                        <td>
+                          <div className="cell-primary">{entry.product_name || 'N/A'}</div>
+                          {entry.product_category && <div className="cell-muted">{entry.product_category}</div>}
+                        </td>
+
+                        {/* Source */}
+                        <td>
+                          {entry.source ? (
+                            <a href={entry.source} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
                               {entry.source.includes('cisa.gov') ? 'CISA Advisory' : 'Source Link'}
                             </a>
+                          ) : (
+                            <span className="cell-muted">N/A</span>
                           )}
-                          {sheet && sheet.month_year && (
-                            <span>
-                              <i className="fas fa-calendar"></i>
-                              {new Date(sheet.month_year).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="entry-card-tags">
-                        <span className={`risk-chip risk-${riskClass}`}>{riskLevel || 'N/A'}</span>
-                        {entry.cve && <span className="cve-chip" title={entry.cve}>{entry.cve}</span>}
-                      </div>
-                    </div>
+                        </td>
 
-                    {/* Deployed in KE - always visible and editable */}
-                    <div className="entry-card-body">
-                      <div className="field-group">
-                        <label className="field-label" htmlFor={`deployed-${entryId}`}>Deployed in KE?</label>
-                        <select
-                          id={`deployed-${entryId}`}
-                          value={r.deployed_in_ke || 'N'}
-                          onChange={(e) => handleResponseChange(entryId, 'deployed_in_ke', e.target.value)}
-                          disabled={isCompleted}
-                        >
-                          <option value="Y">Yes</option>
-                          <option value="N">No</option>
-                        </select>
-                      </div>
-                    </div>
+                        {/* Risk Level */}
+                        <td><span className={`risk-chip risk-${riskClass}`}>{riskLevel || 'N/A'}</span></td>
 
-                    {notDeployed ? (
-                      <>
-                        <div className="entry-card-not-deployed">
-                          <i className="fas fa-circle-minus"></i>
-                          Not deployed in KE - no further action needed for this entry.
-                        </div>
-                        {/* Comments stays editable even when not deployed - matches
-                            handleResponseChange, which never touches this field. */}
-                        <div className="entry-card-body">
-                          <div className="field-group field-group-full">
-                            <label className="field-label">Comments</label>
-                            <textarea
-                              rows="2"
-                              placeholder="Add any notes..."
-                              value={r.comments || ''}
-                              onChange={(e) => handleResponseChange(entryId, 'comments', e.target.value)}
-                              disabled={false}
-                            />
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="entry-card-body">
-                        <div className="field-group field-group-wide">
-                          <label className="field-label">Site(s)</label>
-                          <TagInput
-                            value={r.sites || []}
-                            onChange={(sites) => handleResponseChange(entryId, 'sites', sites)}
-                            disabled={isCompleted}
-                            placeholder="Add site..."
-                          />
-                        </div>
+                        {/* CVE */}
+                        <td className="cell-muted cve-cell" title={entry.cve || ''}>{entry.cve || 'N/A'}</td>
 
-                        <div className="field-group">
-                          <label className="field-label">Vendor Contacted</label>
+                        {/* Deployed in KE */}
+                        <td>
                           <select
-                            value={r.vendor_contacted || ''}
-                            onChange={(e) => handleResponseChange(entryId, 'vendor_contacted', e.target.value)}
+                            value={r.deployed_in_ke || 'N'}
+                            onChange={(e) => handleResponseChange(entryId, 'deployed_in_ke', e.target.value)}
                             disabled={isCompleted}
                           >
-                            <option value="">Select</option>
                             <option value="Y">Yes</option>
                             <option value="N">No</option>
                           </select>
-                        </div>
+                        </td>
 
-                        {r.vendor_contacted === 'Y' && (
-                          <div className="field-group">
-                            <label className="field-label">Vendor Contact Date</label>
-                            <input
-                              type="date"
-                              value={r.vendor_contact_date || ''}
-                              onChange={(e) => handleResponseChange(entryId, 'vendor_contact_date', e.target.value)}
+                        {/* Site(s) */}
+                        <td>
+                          {notDeployed ? (
+                            <span className="cell-muted">N/A</span>
+                          ) : (
+                            <TagInput
+                              value={r.sites || []}
+                              onChange={(sites) => handleResponseChange(entryId, 'sites', sites)}
                               disabled={isCompleted}
+                              placeholder="Add site..."
                             />
+                          )}
+                        </td>
+
+                        {/* Patching (Est. Release Date & Implementation Date) */}
+                        <td>
+                          <div className="patching-cell">
+                            {notDeployed ? (
+                              <span className="cell-muted">N/A</span>
+                            ) : (
+                              <>
+                                {(r.vendor_contacted === 'Y' || r.current_status === 'In Progress') ? (
+                                  <input
+                                    type="date"
+                                    value={r.patching_est_release_date || ''}
+                                    onChange={(e) => handleResponseChange(entryId, 'patching_est_release_date', e.target.value)}
+                                    disabled={isCompleted}
+                                  />
+                                ) : (
+                                  <span className="cell-muted">-</span>
+                                )}
+                                {['In Progress', 'Completed', 'Blocked'].includes(r.current_status) ? (
+                                  <input
+                                    type="date"
+                                    className={isCompleted ? 'field-editable' : ''}
+                                    value={r.implementation_date || ''}
+                                    onChange={(e) => handleResponseChange(entryId, 'implementation_date', e.target.value)}
+                                    disabled={false} // Always allow implementation date updates
+                                  />
+                                ) : (
+                                  <span className="cell-muted">-</span>
+                                )}
+                              </>
+                            )}
                           </div>
-                        )}
+                        </td>
 
-                        {(r.vendor_contacted === 'Y' || r.current_status === 'In Progress') && (
-                          <div className="field-group">
-                            <label className="field-label">Patching Est. Release Date</label>
-                            <input
-                              type="date"
-                              value={r.patching_est_release_date || ''}
-                              onChange={(e) => handleResponseChange(entryId, 'patching_est_release_date', e.target.value)}
-                              disabled={isCompleted}
-                            />
-                          </div>
-                        )}
-
-                        {['In Progress', 'Completed', 'Blocked'].includes(r.current_status) && (
-                          <div className="field-group">
-                            <label className="field-label">
-                              Implementation Date
-                              {isCompleted && <span className="field-optional-hint">(editable)</span>}
-                            </label>
-                            <input
-                              type="date"
-                              value={r.implementation_date || ''}
-                              onChange={(e) => handleResponseChange(entryId, 'implementation_date', e.target.value)}
-                              disabled={false} // Always allow implementation date updates
-                            />
-                          </div>
-                        )}
-
-                        <div className="field-group">
-                          <label className="field-label">Compensatory Controls</label>
-                          <select
-                            value={r.compensatory_controls_provided || ''}
-                            onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_provided', e.target.value)}
-                            disabled={isCompleted}
-                          >
-                            <option value="">Select</option>
-                            <option value="Y">Yes</option>
-                            <option value="N">No</option>
-                            <option value="N/A">Not Applicable</option>
-                          </select>
-                        </div>
-
-                        {r.compensatory_controls_provided === 'Y' && (
-                          <>
-                            <div className="field-group field-group-wide">
-                              <label className="field-label">Control Details</label>
-                              <textarea
-                                rows="2"
-                                placeholder="Describe the compensatory control..."
-                                value={r.compensatory_controls_details || ''}
-                                onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_details', e.target.value)}
+                        {/* Vendor Contacted */}
+                        <td>
+                          {notDeployed ? (
+                            <span className="cell-muted">N/A</span>
+                          ) : (
+                            <>
+                              <select
+                                value={r.vendor_contacted || ''}
+                                onChange={(e) => handleResponseChange(entryId, 'vendor_contacted', e.target.value)}
                                 disabled={isCompleted}
-                              />
-                            </div>
-                            <div className="field-group">
-                              <label className="field-label">Estimated Time</label>
-                              <input
-                                type="text"
-                                placeholder="e.g. 2 weeks"
-                                value={r.estimated_time || ''}
-                                onChange={(e) => handleResponseChange(entryId, 'estimated_time', e.target.value)}
+                              >
+                                <option value="">Select</option>
+                                <option value="Y">Yes</option>
+                                <option value="N">No</option>
+                              </select>
+                              {r.vendor_contacted === 'Y' && (
+                                <input
+                                  type="date"
+                                  className="field-stacked"
+                                  value={r.vendor_contact_date || ''}
+                                  onChange={(e) => handleResponseChange(entryId, 'vendor_contact_date', e.target.value)}
+                                  disabled={isCompleted}
+                                />
+                              )}
+                            </>
+                          )}
+                        </td>
+
+                        {/* Compensatory Controls */}
+                        <td>
+                          {notDeployed ? (
+                            <span className="cell-muted">N/A</span>
+                          ) : (
+                            <>
+                              <select
+                                value={r.compensatory_controls_provided || ''}
+                                onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_provided', e.target.value)}
                                 disabled={isCompleted}
-                              />
+                              >
+                                <option value="">Select</option>
+                                <option value="Y">Yes</option>
+                                <option value="N">No</option>
+                                <option value="N/A">Not Applicable</option>
+                              </select>
+                              {r.compensatory_controls_provided === 'Y' && (
+                                <>
+                                  <textarea
+                                    className="field-stacked"
+                                    rows="1"
+                                    placeholder="Control details..."
+                                    value={r.compensatory_controls_details || ''}
+                                    onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_details', e.target.value)}
+                                    disabled={isCompleted}
+                                  />
+                                  <input
+                                    type="text"
+                                    className="field-stacked"
+                                    placeholder="Est. time"
+                                    value={r.estimated_time || ''}
+                                    onChange={(e) => handleResponseChange(entryId, 'estimated_time', e.target.value)}
+                                    disabled={isCompleted}
+                                  />
+                                </>
+                              )}
+                            </>
+                          )}
+                        </td>
+
+                        {/* Status */}
+                        <td>
+                          {notDeployed ? (
+                            <span className="cell-muted">N/A</span>
+                          ) : (
+                            <div className="status-select-wrap">
+                              <select
+                                className={
+                                  r.current_status === 'Completed' ? 'status-completed' :
+                                  r.current_status === 'In Progress' ? 'status-in-progress' :
+                                  r.current_status === 'Blocked' ? 'status-blocked' : ''
+                                }
+                                value={r.current_status || ''}
+                                onChange={(e) => handleResponseChange(entryId, 'current_status', e.target.value)}
+                                disabled={false} // Always allow status updates
+                              >
+                                <option value="">Select Status</option>
+                                <option value="Not Started">Not Started</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Blocked">Blocked</option>
+                                <option value="Completed">Completed</option>
+                              </select>
+                              {isCompleted && <div className="field-editable-hint"><i className="fas fa-unlock"></i>Editable</div>}
                             </div>
-                          </>
-                        )}
+                          )}
+                        </td>
 
-                        <div className="field-group status-select-wrap">
-                          <label className="field-label">
-                            Status
-                            {isCompleted && <span className="field-optional-hint">(editable)</span>}
-                          </label>
-                          <select
-                            className={
-                              r.current_status === 'Completed' ? 'status-completed' :
-                              r.current_status === 'In Progress' ? 'status-in-progress' :
-                              r.current_status === 'Blocked' ? 'status-blocked' : ''
-                            }
-                            value={r.current_status || ''}
-                            onChange={(e) => handleResponseChange(entryId, 'current_status', e.target.value)}
-                            disabled={false} // Always allow status updates
-                          >
-                            <option value="">Select Status</option>
-                            <option value="Not Started">Not Started</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Blocked">Blocked</option>
-                            <option value="Completed">Completed</option>
-                          </select>
-                        </div>
-
-                        <div className="field-group field-group-full">
-                          <label className="field-label">
-                            Comments
-                            {isCompleted && <span className="field-optional-hint">(editable)</span>}
-                          </label>
+                        {/* Comments */}
+                        <td>
                           <textarea
-                            rows="2"
+                            rows="1"
                             placeholder="Add any notes..."
                             value={r.comments || ''}
                             onChange={(e) => handleResponseChange(entryId, 'comments', e.target.value)}
                             disabled={false} // Always allow comments updates
                           />
-                        </div>
-                      </div>
-                    )}
+                          {isCompleted && <div className="field-editable-hint"><i className="fas fa-unlock"></i>Editable</div>}
+                        </td>
 
-                    {isCompleted && (
-                      <div className="entry-card-footer">
-                        <span><i className="fas fa-lock me-1"></i>Sheet submitted - most fields are locked</span>
-                        <span>Status, Implementation Date and Comments stay editable</span>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                        {/* Month/Year */}
+                        <td className="cell-muted">
+                          {sheet && sheet.month_year
+                            ? new Date(sheet.month_year).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                            : 'N/A'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
 

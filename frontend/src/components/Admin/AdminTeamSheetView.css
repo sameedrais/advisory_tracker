@@ -360,6 +360,7 @@
 
 .admin-team-sheet-page .deployed-chip.yes { background: rgba(var(--success-rgb), 0.18); color: var(--success); }
 .admin-team-sheet-page .deployed-chip.no { background: var(--surface-2); color: var(--muted-text); }
+.admin-team-sheet-page .deployed-chip.na { background: transparent; color: var(--muted-text); border: 1px dashed var(--border); font-weight: 600; }
 
 .admin-team-sheet-page .status-chip {
   display: inline-flex;
