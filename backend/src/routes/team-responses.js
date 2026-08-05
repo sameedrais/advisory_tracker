@@ -5,6 +5,7 @@ const { requireRole } = require('../middlewares/rbac');
 const NotificationService = require('../services/NotificationService');
 const SheetResponse = require('../models/SheetResponse');
 const db = require('../config/db');
+const { logSheetChange } = require('../utils/auditLogger');
 
 // sheet_entries carries CHECK constraints for the Y/N fields, but
 // sheet_responses - the table teams actually write to, and the one every
@@ -191,6 +192,18 @@ router.put('/responses/:responseId/status', auth, async (req, res) => {
     // Update the response
     const updatedResponse = await SheetResponse.update(responseId, filteredUpdateData);
 
+    logSheetChange({
+      action: 'status_update',
+      user: req.user,
+      sheetId: response.sheet_id,
+      teamId,
+      responseId,
+      entryId: response.original_entry_id,
+      before: response,
+      after: updatedResponse,
+      fields: Object.keys(filteredUpdateData).filter(key => !['updated_by', 'updated_at'].includes(key)),
+    });
+
     // Track the edit for edited entries filter
     try {
       const EditedEntriesTrackingService = require('../services/EditedEntriesTrackingService');
@@ -334,16 +347,28 @@ router.put('/responses/:responseId/status-comments', auth, async (req, res) => {
       const updatedResponse = result[0];
       console.log('✅ Response updated successfully:', updatedResponse);
 
+      logSheetChange({
+        action: 'status_comments_update',
+        user: req.user,
+        sheetId: response.sheet_id,
+        teamId,
+        responseId,
+        entryId: updatedResponse.original_entry_id,
+        before: response,
+        after: updatedResponse,
+        fields: allowedFields,
+      });
+
       // Track the entry edit
       try {
         const EditedEntriesTrackingService = require('../services/EditedEntriesTrackingService');
         await EditedEntriesTrackingService.ensureTableExists();
-        
+
         if (updatedResponse.original_entry_id) {
           await EditedEntriesTrackingService.trackEntryEdit(
-            userId, 
-            response.sheet_id, 
-            updatedResponse.original_entry_id, 
+            userId,
+            response.sheet_id,
+            updatedResponse.original_entry_id,
             responseId
           );
           console.log('✅ Entry edit tracked successfully');
@@ -474,16 +499,28 @@ router.put('/responses/:responseId/draft', auth, async (req, res) => {
       const updatedResponse = result[0];
       console.log('✅ Response updated successfully:', updatedResponse);
 
+      logSheetChange({
+        action: 'draft_save',
+        user: req.user,
+        sheetId: response.sheet_id,
+        teamId,
+        responseId,
+        entryId: updatedResponse.original_entry_id,
+        before: response,
+        after: updatedResponse,
+        fields: allowedFields,
+      });
+
       // Track the entry edit
       try {
         const EditedEntriesTrackingService = require('../services/EditedEntriesTrackingService');
         await EditedEntriesTrackingService.ensureTableExists();
-        
+
         if (updatedResponse.original_entry_id) {
           await EditedEntriesTrackingService.trackEntryEdit(
-            userId, 
-            response.sheet_id, 
-            updatedResponse.original_entry_id, 
+            userId,
+            response.sheet_id,
+            updatedResponse.original_entry_id,
             responseId
           );
           console.log('✅ Entry edit tracked successfully');
@@ -593,6 +630,18 @@ router.put('/responses/:responseId/complete', auth, async (req, res) => {
         patch_applied_date: patch_applied_date || new Date().toISOString().split('T')[0]
       });
 
+    logSheetChange({
+      action: 'complete_row',
+      user: req.user,
+      sheetId: response.sheet_id,
+      teamId: user.team_id,
+      responseId,
+      entryId: response.original_entry_id,
+      before: response,
+      after: updatedResponse,
+      fields: ['status', 'comments', 'completion_notes', 'patch_applied_date'],
+    });
+
     // Create notification for admins
     try {
       const details = await db('sheet_entries')
@@ -655,6 +704,8 @@ router.put('/sheets/:sheetId/complete', auth, async (req, res) => {
     // other ownership check in this file uses, inside a plain knex transaction.
     let completedCount = 0;
     let sheetTitle = null;
+    let completedResponseIds = [];
+    let previousStatuses = [];
 
     await db.transaction(async (trx) => {
       const teamSheet = await trx('team_sheets')
@@ -671,6 +722,9 @@ router.put('/sheets/:sheetId/complete', auth, async (req, res) => {
       if (responses.length === 0) {
         throw new Error('No responses found for this team and sheet');
       }
+
+      completedResponseIds = responses.map(r => r.id);
+      previousStatuses = [...new Set(responses.map(r => r.status ?? null))];
 
       await trx('sheet_responses')
         .where('team_sheet_id', teamSheet.id)
@@ -698,6 +752,18 @@ router.put('/sheets/:sheetId/complete', auth, async (req, res) => {
       const sheet = await trx('sheets').where('id', sheetId).first();
       sheetTitle = sheet?.title;
       completedCount = responses.length;
+    });
+
+    logSheetChange({
+      action: 'complete_sheet_bulk',
+      user: req.user,
+      sheetId,
+      teamId: user.team_id,
+      changes: {
+        status: { from: previousStatuses, to: 'completed' },
+        completion_notes: { to: completion_notes || 'Bulk completion by team' },
+      },
+      extra: { response_ids: completedResponseIds, affected_count: completedCount },
     });
 
     // Create notification for admins
