@@ -16,6 +16,13 @@ const { logSheetChange } = require('../utils/auditLogger');
 // surfaced as a raw 500 rather than a validation error.
 const YES_NO_FIELDS = ['deployed_in_ke', 'vendor_contacted', 'compensatory_controls_provided'];
 const YES_NO_VALUES = ['Y', 'N', 'Yes', 'No'];
+// vendor_contacted and compensatory_controls_provided become "not applicable" once
+// deployed_in_ke is 'N': the frontend auto-clears both to 'N/A' (TeamSheetEditor.js
+// handleResponseChange), and compensatory_controls_provided also offers 'N/A' as a
+// directly selectable dropdown option. deployed_in_ke itself has no such option and
+// must stay a strict Y/N. Without this, every deployed_in_ke Yes->No edit 400'd here
+// before the DB write (or audit log) ever ran (BUG: deployed-in-ke-no-save).
+const FIELDS_ALLOWING_NA = ['vendor_contacted', 'compensatory_controls_provided'];
 const MAX_LENGTHS = {
   deployed_in_ke: 50,
   vendor_contacted: 10,
@@ -34,8 +41,10 @@ const MAX_LENGTHS = {
 function validateResponsePayload(payload) {
   for (const field of YES_NO_FIELDS) {
     const value = payload[field];
-    if (value !== undefined && value !== null && value !== '' && !YES_NO_VALUES.includes(value)) {
-      return `Invalid value for ${field}. Expected one of: ${YES_NO_VALUES.join(', ')}.`;
+    if (value === undefined || value === null || value === '') continue;
+    const allowedValues = FIELDS_ALLOWING_NA.includes(field) ? [...YES_NO_VALUES, 'N/A'] : YES_NO_VALUES;
+    if (!allowedValues.includes(value)) {
+      return `Invalid value for ${field}. Expected one of: ${allowedValues.join(', ')}.`;
     }
   }
   for (const [field, max] of Object.entries(MAX_LENGTHS)) {
