@@ -1,15 +1,30 @@
 const nodemailer = require('nodemailer');
+const { buildReminderDigest } = require('../utils/reminderEmailTemplate');
 
 class EmailService {
   constructor() {
-    // Create reusable transporter object using SMTP transport
+    // Production (prdadvtrack, RHEL 9) has a local Postfix relay configured
+    // by IT for outbound-only mail - no auth, just localhost:25. SMTP_USER
+    // is only attached when explicitly set, so this still works against an
+    // authenticated relay (e.g. a dev's own SMTP) without code changes.
+    //
+    // pool: without it nodemailer opens a brand-new SMTP connection for
+    // every single message. A reminder run mails every affected team member
+    // at once, which would open one connection per recipient - Postfix
+    // defaults to refusing past smtpd_client_connection_count_limit (50).
+    // Pooling caps concurrency and reuses connections instead.
     this.transporter = nodemailer.createTransport({
-      service: 'gmail', // You can change this to other services like Outlook, Yahoo, etc.
-      auth: {
-        user: process.env.EMAIL_USER, // Your email address
-        pass: process.env.EMAIL_PASSWORD  // Your email password or app-specific password
-      }
+      host: process.env.SMTP_HOST || 'localhost',
+      port: parseInt(process.env.SMTP_PORT, 10) || 25,
+      secure: process.env.SMTP_SECURE === 'true',
+      pool: true,
+      maxConnections: parseInt(process.env.SMTP_MAX_CONNECTIONS, 10) || 5,
+      maxMessages: 50,
+      ...(process.env.SMTP_IGNORE_TLS === 'true' ? { ignoreTLS: true } : {}),
+      ...(process.env.SMTP_USER ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } } : {})
     });
+    this.fromAddress = process.env.EMAIL_FROM_ADDRESS || 'humna.abid@ke.com.pk';
+    this.fromName = process.env.EMAIL_FROM_NAME || 'Humna Abid';
   }
 
   /**
@@ -22,7 +37,7 @@ class EmailService {
   async sendEmail(to, subject, html, text = '') {
     try {
       const mailOptions = {
-        from: `"Advisory Tracker" <${process.env.EMAIL_USER}>`,
+        from: `"${this.fromName}" <${this.fromAddress}>`,
         to: to,
         subject: subject,
         html: html,
@@ -401,6 +416,18 @@ Access the sheet in the Advisory Tracker system.
     `;
 
     return await this.sendEmail(teamMemberEmail, subject, html, text);
+  }
+
+  /**
+   * Send one consolidated reminder email covering every outstanding issue a
+   * user has right now (sheet not started, patching overdue, compensatory
+   * controls incomplete) - never more than one email per person per run.
+   * @param {Object} user - Recipient { username, email }
+   * @param {Object} issues - { sheetOverdue, patchingOverdue, compensatoryIncomplete }
+   */
+  async sendReminderDigest(user, issues) {
+    const { subject, html, text } = buildReminderDigest(user, issues);
+    return await this.sendEmail(user.email, subject, html, text);
   }
 
   /**

@@ -243,3 +243,61 @@
   }
 }
 
+
+/* Reminder-email preview modal: shown before an irreversible bulk send so the
+   admin can see exactly who gets mailed. Uses theme vars so it reads in both
+   light and dark, like the rest of the redesigned admin surfaces. */
+.reminder-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.reminder-preview-stats strong {
+  color: var(--accent);
+  font-size: 1.05rem;
+}
+
+.reminder-preview-table-wrap {
+  max-height: 45vh;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.reminder-preview-table {
+  margin: 0;
+  color: var(--text);
+}
+
+.reminder-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.reminder-preview-table tbody td {
+  background: transparent;
+  color: var(--text);
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.reminder-preview-table tbody tr:hover td {
+  background: rgba(var(--accent-rgb), 0.06);
+}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { Chart as ChartJS, ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend } from 'chart.js';
 import { Pie, Bar } from 'react-chartjs-2';
 import sheetService from '../../services/sheetService';
@@ -8,6 +9,7 @@ import apiClient from '../../services/api';
 import CISAReportGenerator from './CISAReportGenerator';
 import PageHeader from '../common/PageHeader';
 import LoadingSpinner from '../common/LoadingSpinner';
+import Modal from '../common/Modal';
 import '../common/DashboardWidgets.css';
 import './EnhancedAdminDashboard.css';
 
@@ -52,6 +54,8 @@ const EnhancedAdminDashboard = ({ user }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showCISAGenerator, setShowCISAGenerator] = useState(false);
+  const [sendingReminders, setSendingReminders] = useState(false);
+  const [reminderPreview, setReminderPreview] = useState(null);
 
 
   useEffect(() => {
@@ -147,6 +151,44 @@ const EnhancedAdminDashboard = ({ user }) => {
 
   const getProgressPercentage = (completed, total) => {
     return total > 0 ? Math.round((completed / total) * 100) : 0;
+  };
+
+  // Step 1 of the reminder flow: evaluate overdue sheets / overdue patching /
+  // incomplete compensatory controls WITHOUT sending anything, and show the
+  // admin exactly who would be emailed. Sending is irreversible and hits every
+  // affected team member at once, so it always goes through this preview.
+  // Longer timeout than apiClient's default 10s - the checks scan every sheet.
+  const handlePreviewReminders = async () => {
+    setSendingReminders(true);
+    try {
+      const response = await apiClient.post('/admin/reminders/run', { dryRun: true }, { timeout: 120000 });
+      setReminderPreview(response.data.summary);
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to check for outstanding items');
+    } finally {
+      setSendingReminders(false);
+    }
+  };
+
+  // Step 2: the admin confirmed the preview - actually send.
+  const handleConfirmSendReminders = async () => {
+    setSendingReminders(true);
+    try {
+      const response = await apiClient.post('/admin/reminders/run', { dryRun: false }, { timeout: 120000 });
+      const { summary } = response.data;
+      setReminderPreview(null);
+
+      toast.success(`Sent reminder emails to ${summary.recipients.emailsSent} of ${summary.recipients.totalEligible} people.`);
+      if (summary.recipients.emailsFailed > 0) {
+        toast.error(`${summary.recipients.emailsFailed} email(s) failed to send - check server logs.`);
+      }
+    } catch (error) {
+      // The request may have timed out while the server kept sending, so do
+      // not imply nothing happened.
+      toast.error(error.response?.data?.error || 'Send failed or timed out - check server logs before retrying.');
+    } finally {
+      setSendingReminders(false);
+    }
   };
 
   const getRiskPieChartData = () => {
@@ -504,6 +546,23 @@ const EnhancedAdminDashboard = ({ user }) => {
             <i className="fas fa-chart-bar"></i>
             <span>Team Reports</span>
           </Link>
+          <button
+            onClick={handlePreviewReminders}
+            className="action-card action-button"
+            disabled={sendingReminders}
+          >
+            {sendingReminders ? (
+              <>
+                <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                <span>Checking...</span>
+              </>
+            ) : (
+              <>
+                <i className="fas fa-bell"></i>
+                <span>Send Reminder Emails</span>
+              </>
+            )}
+          </button>
 
         </div>
       </div>
@@ -528,6 +587,104 @@ const EnhancedAdminDashboard = ({ user }) => {
         </div>
       )}
 
+      {/* Confirmation step before an irreversible bulk send: shows exactly who
+          would be emailed and why, so a misclick can't mail the whole company. */}
+      {reminderPreview && (
+        <Modal
+          title="Send Reminder Emails"
+          subtitle={
+            reminderPreview.recipients.totalEligible > 0
+              ? 'Review who will be emailed, then confirm. Emails cannot be recalled.'
+              : 'Nothing to send right now.'
+          }
+          size="lg"
+          onClose={() => setReminderPreview(null)}
+          footer={
+            <>
+              <button
+                className="btn btn-outline-secondary"
+                onClick={() => setReminderPreview(null)}
+                disabled={sendingReminders}
+              >
+                {reminderPreview.recipients.totalEligible > 0 ? 'Cancel' : 'Close'}
+              </button>
+              {reminderPreview.recipients.totalEligible > 0 && (
+                <button
+                  className="btn btn-primary"
+                  onClick={handleConfirmSendReminders}
+                  disabled={sendingReminders}
+                >
+                  {sendingReminders ? (
+                    <>
+                      <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                      Sending...
+                    </>
+                  ) : (
+                    <>
+                      <i className="fas fa-paper-plane me-1"></i>
+                      Send to {reminderPreview.recipients.totalEligible} {reminderPreview.recipients.totalEligible === 1 ? 'Person' : 'People'}
+                    </>
+                  )}
+                </button>
+              )}
+            </>
+          }
+        >
+          {reminderPreview.recipients.totalEligible === 0 ? (
+            <p className="mb-0">
+              No outstanding items were found, so nobody needs a reminder right now.
+            </p>
+          ) : (
+            <>
+              <div className="reminder-preview-stats">
+                <div><strong>{reminderPreview.issues.sheetOverdue.count}</strong> sheet(s) not started
+                  {' '}<span className="text-muted">across {reminderPreview.issues.sheetOverdue.teamsFlagged} team(s)</span></div>
+                <div><strong>{reminderPreview.issues.patchingOverdue.entriesFlagged}</strong> patching overdue</div>
+                <div><strong>{reminderPreview.issues.compensatoryIncomplete.entriesFlagged}</strong> compensatory controls incomplete</div>
+              </div>
+
+              {(reminderPreview.recipients.skippedNoEmail > 0 || reminderPreview.recipients.teamsWithNoActiveMembers > 0) && (
+                <div className="alert alert-warning py-2">
+                  {reminderPreview.recipients.skippedNoEmail > 0 && (
+                    <div>{reminderPreview.recipients.skippedNoEmail} user(s) skipped - no email address on file.</div>
+                  )}
+                  {reminderPreview.recipients.teamsWithNoActiveMembers > 0 && (
+                    <div>{reminderPreview.recipients.teamsWithNoActiveMembers} team(s) have outstanding items but no active members to notify.</div>
+                  )}
+                </div>
+              )}
+
+              <div className="reminder-preview-table-wrap">
+                <table className="table table-sm reminder-preview-table">
+                  <thead>
+                    <tr>
+                      <th>Recipient</th>
+                      <th>Team</th>
+                      <th className="text-center">Sheets</th>
+                      <th className="text-center">Patching</th>
+                      <th className="text-center">Controls</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(reminderPreview.preview || []).map(r => (
+                      <tr key={r.userId}>
+                        <td>
+                          <div>{r.username}</div>
+                          <div className="text-muted small">{r.email}</div>
+                        </td>
+                        <td>{r.teamName || '-'}</td>
+                        <td className="text-center">{r.counts.sheetOverdue || '-'}</td>
+                        <td className="text-center">{r.counts.patchingOverdue || '-'}</td>
+                        <td className="text-center">{r.counts.compensatoryIncomplete || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Modal>
+      )}
 
     </div>
   );

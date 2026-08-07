@@ -6,6 +6,7 @@ const UserManagementService = require('../services/UserManagementService');
 const SheetEntryService = require('../services/SheetEntryService');
 const TeamService = require('../services/TeamService');
 const CISAService = require('../services/CISAService');
+const ReminderService = require('../services/ReminderService');
 const { requirePermission } = require('../middlewares/rbac');
 const db = require('../config/db');
 const sheetController = require('../controllers/sheetController');
@@ -74,6 +75,27 @@ router.get('/teams/stats', async (req, res) => {
   } catch (error) {
     console.error('Error getting team statistics:', error);
     res.status(500).json({ error: 'Failed to get team statistics' });
+  }
+});
+
+// Manually run the reminder-email check (overdue sheets, overdue patching,
+// incomplete compensatory controls) and send one consolidated email per
+// affected team member. No scheduler - an admin triggers this on demand.
+//
+// Pass { dryRun: true } to evaluate everything and get back a preview of who
+// would be emailed WITHOUT sending anything - the UI uses this to show a
+// confirmation step before an irreversible bulk send.
+//
+// Responds 200 even if some individual sends failed (that's a send-level
+// partial failure, surfaced in the summary, not a request-level error).
+router.post('/reminders/run', async (req, res) => {
+  try {
+    const dryRun = req.body?.dryRun === true;
+    const summary = await ReminderService.runReminderCheck({ triggeredBy: req.user, dryRun });
+    res.json({ success: true, summary });
+  } catch (error) {
+    console.error('Error running reminder check:', error);
+    res.status(500).json({ error: 'Failed to run reminder check', message: error.message });
   }
 });
 

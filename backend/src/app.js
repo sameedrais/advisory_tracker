@@ -1,8 +1,16 @@
+const path = require('path');
+// Resolve .env relative to this file, not process.cwd(). A bare
+// dotenv.config() only finds backend/.env when the process happens to be
+// started from the backend/ directory - launched from the repo root, or from
+// a systemd unit with a different WorkingDirectory (how this runs on the RHEL
+// 9 box), it would silently load nothing and every setting would fall back to
+// its default: wrong DB credentials, and email links pointing at localhost.
+require('dotenv').config({ path: path.join(__dirname, '../.env') });
+
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
-require('dotenv').config();
 
 const { apiLimiter } = require('./middlewares/rateLimit');
 
