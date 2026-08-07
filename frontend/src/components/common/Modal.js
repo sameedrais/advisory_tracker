@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import './Modal.css';
 
 // Shared overlay shell - previously three different, mutually-incompatible
@@ -16,7 +17,15 @@ const Modal = ({ title, subtitle, onClose, children, footer, size = 'md', closeO
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  return (
+  // Rendered through a portal to <body>, NOT in place. `.App > .container-fluid`
+  // carries `animation: fade-rise ... both` (index.css), and the `both` fill-mode
+  // leaves its final `transform: translateY(0)` applied permanently. Any
+  // transform - even an identity one - makes that element the containing block
+  // for `position: fixed` descendants, so the overlay was being positioned and
+  // clipped inside the page container instead of the viewport: the modal
+  // rendered below the fold with its footer buttons unreachable. Portalling out
+  // of that subtree restores true viewport-fixed centering for every dialog.
+  return createPortal(
     <div
       className="app-modal-overlay"
       onClick={closeOnOverlayClick ? onClose : undefined}
@@ -42,7 +51,8 @@ const Modal = ({ title, subtitle, onClose, children, footer, size = 'md', closeO
 
         {footer && <div className="app-modal-footer">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
