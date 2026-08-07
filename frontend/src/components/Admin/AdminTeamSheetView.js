@@ -255,10 +255,16 @@ const AdminTeamSheetView = () => {
   // stat cards on the All Entries page.
   const computeStats = () => {
     const responses = teamData?.responses || [];
+    // A product that isn't deployed in KE has nothing to patch - the form
+    // auto-locks its status to 'N/A' (see TeamSheetEditor's
+    // handleResponseChange), so it can never reach current_status
+    // 'Completed' on its own and used to sit outside every stat bucket
+    // forever. Deployed='No' rows are therefore always done; only
+    // Deployed='Yes' rows need their status checked.
     return {
       deployed: responses.filter((r) => r.deployed_in_ke === 'Y').length,
       notDeployed: responses.filter((r) => r.deployed_in_ke === 'N').length,
-      completed: responses.filter((r) => r.current_status === 'Completed').length,
+      completed: responses.filter((r) => r.deployed_in_ke === 'N' || r.current_status === 'Completed').length,
       inProgress: responses.filter((r) => r.current_status === 'In Progress').length,
       pending: responses.filter((r) => !r.current_status || r.current_status === 'New' || r.current_status === 'Not Started').length
     };

@@ -23,9 +23,13 @@ const TeamSheetEditor = () => {
   const [displayMode, setDisplayMode] = useState('all'); // 'all' or 'edited'
   const [isUpdateMode, setIsUpdateMode] = useState(false);
   const [highlightedEntryId, setHighlightedEntryId] = useState(null);
+  // Default sort: Deployed in KE = Yes (vulnerable/actionable products)
+  // first, so teams see what needs work before scrolling past everything
+  // that's N/A. Still just the initial state - clicking any column header
+  // (handleSort) overrides it same as before.
   const [sortConfig, setSortConfig] = useState({
-    column: null,
-    direction: 'asc'
+    column: 'deployed',
+    direction: 'desc'
   });
   // Pending auto-save timeout per entry, so a fast series of edits to the
   // same field cancels the previous scheduled save instead of firing many
@@ -901,15 +905,20 @@ const TeamSheetEditor = () => {
                     const r = responses[entryId] || {};
                     const isCompleted = sheet.assignment_status === 'completed';
                     const notDeployed = r.deployed_in_ke === 'N';
+                    const isDeployed = r.deployed_in_ke === 'Y';
                     const riskLevel = entry.original_risk_level || entry.risk_level;
                     const riskClass = riskLevel ? riskLevel.toLowerCase() : 'unknown';
                     const isHighlighted = highlightedEntryId === entryId;
+                    const rowClasses = [
+                      isDeployed ? 'row-deployed-yes' : '',
+                      isHighlighted ? 'row-highlighted' : ''
+                    ].filter(Boolean).join(' ');
 
                     return (
                       <tr
                         key={entry.id}
                         id={`entry-${entryId}`}
-                        className={isHighlighted ? 'row-highlighted' : ''}
+                        className={rowClasses}
                       >
                         {/* OEM/Vendor */}
                         <td className="cell-primary">{entry.vendor_name || entry.oem_vendor || 'N/A'}</td>

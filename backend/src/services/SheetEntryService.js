@@ -1157,17 +1157,29 @@ class SheetEntryService {
       // sheet_responses status where one has been recorded yet.
       const latestResponse = db('sheet_responses')
         .distinctOn(['team_sheet_id', 'original_entry_id'])
-        .select('team_sheet_id', 'original_entry_id', 'current_status')
+        .select('team_sheet_id', 'original_entry_id', 'current_status', 'deployed_in_ke')
         .orderBy('team_sheet_id', 'asc')
         .orderBy('original_entry_id', 'asc')
         .orderBy('updated_at', 'desc');
 
+      // Only products actually deployed in KE are "in scope" for this team -
+      // deployed_in_ke = 'No' entries have nothing to patch and shouldn't
+      // count toward this team's total/completed/pending. Same Y/Yes-tolerant
+      // fallback pattern as dashboard.js's KE_YES_CLAUSE (latest team
+      // response, falling back to the sheet's imported default).
       const rows = await db('team_sheets')
         .join('sheet_entries', 'sheet_entries.sheet_id', 'team_sheets.sheet_id')
         .leftJoin(latestResponse.as('latest_response'), function () {
           this.on('latest_response.team_sheet_id', '=', 'team_sheets.id')
               .andOn('latest_response.original_entry_id', '=', 'sheet_entries.id');
         })
+        .whereRaw(`
+          LOWER(COALESCE(
+            NULLIF(latest_response.deployed_in_ke, ''),
+            NULLIF(sheet_entries.deployed_in_ke, ''),
+            ''
+          )) IN ('y', 'yes')
+        `)
         .select('team_sheets.team_id')
         .count('* as total_entries')
         .sum({

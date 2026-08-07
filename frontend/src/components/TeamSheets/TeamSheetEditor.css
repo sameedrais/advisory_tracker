@@ -167,6 +167,20 @@
   background: rgba(var(--accent-rgb), 0.05);
 }
 
+/* Deployed in KE = Yes: these are the actionable/vulnerable rows, so give
+   them a persistent tint. Uses a fixed red-ish rgb (matches .risk-critical's
+   #ef4444) at low alpha rather than a --danger token (none exists yet), so
+   it stays a subtle wash over --surface in both themes instead of a solid
+   fill - text keeps using --text/--muted-text and so stays readable. */
+.entries-table tbody tr.row-deployed-yes {
+  background: rgba(239, 68, 68, 0.07);
+  box-shadow: inset 3px 0 0 0 rgba(239, 68, 68, 0.65);
+}
+
+.entries-table tbody tr.row-deployed-yes:hover {
+  background: rgba(239, 68, 68, 0.13);
+}
+
 .entries-table tbody tr.row-highlighted {
   outline: 2px solid var(--warning);
   outline-offset: -2px;
