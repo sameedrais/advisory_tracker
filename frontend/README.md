@@ -2,6 +2,8 @@
 
 React-based frontend application for the Advisory Tracker System.
 
+> **New to this project?** See [`../SETUP.md`](../SETUP.md) for a full, tested walkthrough of getting both the backend and frontend running from a fresh clone. The section below is a quick reference once you're already set up.
+
 ## Features
 
 - **User Authentication**: Secure login system with JWT tokens
@@ -55,38 +57,24 @@ frontend/
 
 ## Getting Started
 
-### Prerequisites
+See [`../SETUP.md`](../SETUP.md) for the full walkthrough (including
+setting up the backend this depends on). Short version once the backend is
+already running on `http://localhost:3000`:
 
-- Node.js (version 14 or higher)
-- npm or yarn
-- Backend API running on http://localhost:3000
+```bash
+cd frontend
+npm install
+cp .env.example .env
+npm start
+```
 
-### Installation
-
-1. Navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Start the development server:
-   ```bash
-   npm start
-   ```
-
-4. Open your browser and visit http://localhost:3001
+Opens `http://localhost:3001` automatically.
 
 ## Environment Variables
 
-Create a `.env` file in the frontend directory:
-
-```env
-REACT_APP_API_URL=http://localhost:3000/api
-```
+See `.env.example` in this directory - copy it to `.env`. The only variable
+in use is `REACT_APP_API_URL`, which every API call in `src/services/`
+reads through `src/services/api.js`.
 
 ## Available Scripts
 

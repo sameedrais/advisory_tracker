@@ -2,6 +2,8 @@
 
 A comprehensive backend API for managing advisory tracker system with role-based access control (RBAC) and monthly sheet distribution workflow.
 
+> **New to this project?** See [`../SETUP.md`](../SETUP.md) for a full, tested walkthrough of getting both the backend and frontend running from a fresh clone. The section below is a quick reference once you're already set up.
+
 ## Features
 
 - **Role-Based Access Control (RBAC)**: Complete permission-based user management system
@@ -25,53 +27,15 @@ A comprehensive backend API for managing advisory tracker system with role-based
 
 ## Getting Started
 
-### Prerequisites
-- Node.js (>= 16.0.0)
-- PostgreSQL database
-- npm or yarn
+See [`../SETUP.md`](../SETUP.md) for the full install → configure → migrate
+→ seed → run walkthrough, including troubleshooting. Short version once you
+know what you're doing:
 
-### Installation
-
-1. Clone and install dependencies:
 ```bash
 npm install
-```
-
-2. Create a `.env` file in the root directory:
-```env
-# Database Configuration
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=advisory_tracker
-DB_USER=postgres
-DB_PASSWORD=your_password
-
-# JWT Configuration
-JWT_SECRET=your_super_secret_jwt_key
-JWT_EXPIRES_IN=24h
-
-# Server Configuration
-PORT=3000
-NODE_ENV=development
-```
-
-3. Create the PostgreSQL database:
-```sql
-CREATE DATABASE advisory_tracker;
-```
-
-4. Run migrations to create tables:
-```bash
+cp .env.example .env   # then edit DB_PASSWORD and JWT_SECRET
 npm run migrate
-```
-
-5. Seed default data (roles, permissions, teams, admin user):
-```bash
 npm run seed
-```
-
-6. Start the development server:
-```bash
 npm run dev
 ```
 
@@ -85,9 +49,9 @@ After running seeds, you'll have:
 - **Email**: `admin@advisorytracker.com`
 
 ### Default Teams
-- **Distribution**: Power distribution networks team
-- **Transmission**: Power transmission infrastructure team  
-- **General**: Cross-functional activities and administration team
+Seven operational teams, seeded by `seeds/002_default_teams.js` and
+`seeds/004_new_teams.js`: **Distribution**, **Transmission**, **Generation**,
+**Cyber Security**, **Networking**, **IT**, **SCADA/OT**.
 
 ### Default Roles & Permissions
 - **Admin**: Full system access
