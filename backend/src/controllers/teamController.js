@@ -1,4 +1,5 @@
 const TeamService = require('../services/TeamService');
+const SheetEntryService = require('../services/SheetEntryService');
 
 // Column names accepted for each field, most specific first. Matched
 // case-insensitively against the sheet's header row (exact match first,
@@ -63,6 +64,17 @@ const teamController = {
     } catch (error) {
       const statusCode = error.message === 'Team not found' ? 404 : 500;
       res.status(statusCode).json({ error: error.message });
+    }
+  },
+
+  // Team statistics for admin monitoring (entry counts etc. per team)
+  async getTeamStats(req, res) {
+    try {
+      const teamStats = await SheetEntryService.getAllTeamStats();
+      res.json(teamStats);
+    } catch (error) {
+      console.error('Error getting team statistics:', error);
+      res.status(500).json({ error: 'Failed to get team statistics' });
     }
   },
 

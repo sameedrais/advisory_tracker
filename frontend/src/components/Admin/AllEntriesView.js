@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import apiClient from '../../services/api';
 import PageHeader from '../common/PageHeader';
+import { formatDate } from '../../utils/helpers';
 import './AllEntriesView.css';
 
 const AllEntriesView = () => {
@@ -107,10 +108,6 @@ const AllEntriesView = () => {
       case 'Blocked': return 'danger';
       default: return 'secondary';
     }
-  };
-
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString();
   };
 
   if (loading) {

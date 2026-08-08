@@ -283,195 +283,16 @@ class SheetEntryService {
    * @param {Array} teams - Teams to distribute to
    * @returns {Object} Distribution results
    */
-  static async distributeSheetToTeams(sheetId, distributedBy, teams = null) {
-    try {
-      // If no teams provided, fetch all active teams from database
-      if (!teams || teams.length === 0) {
-        const Team = require('../models/Team');
-        const activeTeams = await Team.findActiveTeams();
-        teams = activeTeams.map(t => t.name.toLowerCase());
-      }
-      console.log(`Distributing sheet ${sheetId} to teams:`, teams);
-      
-      // Get existing entries for this sheet
-      const existingEntries = await db('sheet_entries')
-        .where('sheet_id', sheetId)
-        .whereNull('assigned_team'); // Only get entries not yet assigned to teams
-      
-      if (existingEntries.length === 0) {
-        throw new Error('No entries found for this sheet or all entries are already assigned to teams');
-      }
-      
-      console.log(`Found ${existingEntries.length} entries to distribute`);
-      
-      const distributionResults = [];
-      
-      for (const team of teams) {
-        console.log(`Creating entries for team: ${team}`);
-        
-        // Create copies of entries for this team
-        const teamEntries = existingEntries.map(entry => {
-          const { id, assigned_team, created_at, updated_at, ...entryData } = entry;
-          return {
-            ...entryData,
-            assigned_team: team,
-            created_at: new Date(),
-            updated_at: new Date()
-          };
-        });
-        
-        const insertedEntries = await db('sheet_entries')
-          .insert(teamEntries)
-          .returning('*');
-        
-        distributionResults.push({
-          team,
-          entriesCreated: insertedEntries.length,
-          entries: insertedEntries
-        });
-        
-        console.log(`Created ${insertedEntries.length} entries for ${team} team`);
-      }
-      
-      // Update the sheet to mark it as distributed
-      await db('sheets')
-        .where('id', sheetId)
-        .update({
-          distributed_to_teams: JSON.stringify(teams),
-          updated_at: new Date()
-        });
-      
-      console.log(`Successfully distributed sheet ${sheetId} to ${teams.length} teams`);
-      
-      return {
-        success: true,
-        sheetId,
-        teamsCount: teams.length,
-        totalEntriesCreated: distributionResults.reduce((sum, result) => sum + result.entriesCreated, 0),
-        distributionResults
-      };
-      
-    } catch (error) {
-      console.error('Error distributing sheet to teams:', error);
-      throw new Error(`Failed to distribute sheet to teams: ${error.message}`);
-    }
-  }
-
-  /**
-   * Distribute new sheet data to multiple teams
-   * Creates entries from processed data for each team
-   */
-  static async distributeNewSheetToTeams(sheetId, processedData, teams = null) {
-    try {
-      // If no teams provided, fetch all active teams from database
-      if (!teams || teams.length === 0) {
-        const Team = require('../models/Team');
-        const activeTeams = await Team.findActiveTeams();
-        teams = activeTeams.map(t => t.name.toLowerCase());
-      }
-      console.log(`Distributing new sheet ${sheetId} to teams:`, teams);
-      
-      const distributionResults = [];
-      
-      for (const team of teams) {
-        console.log(`Creating entries for team: ${team}`);
-        
-        // Process data for this specific team
-        const teamEntries = [];
-        
-        for (const [index, row] of processedData.rows.entries()) {
-          try {
-            // Create entry object for this team
-            const entry = {
-              sheet_id: sheetId,
-              assigned_team: team,
-              created_at: new Date(),
-              updated_at: new Date()
-            };
-
-            // Apply column mapping (same as in saveSheetEntries)
-            for (const [excelColumn, dbColumn] of Object.entries(this.getColumnMapping())) {
-              if (row.hasOwnProperty(excelColumn) && row[excelColumn] !== null && row[excelColumn] !== undefined && row[excelColumn] !== '') {
-                let value = row[excelColumn];
-                
-                // Handle dates
-                if (dbColumn.includes('date') && value) {
-                  try {
-                    if (typeof value === 'number') {
-                      const excelEpoch = new Date(1900, 0, 1);
-                      const date = new Date(excelEpoch.getTime() + (value - 2) * 24 * 60 * 60 * 1000);
-                      value = date.toISOString().split('T')[0];
-                    } else if (typeof value === 'string') {
-                      const parsedDate = new Date(value);
-                      if (!isNaN(parsedDate.getTime())) {
-                        value = parsedDate.toISOString().split('T')[0];
-                      }
-                    }
-                  } catch (dateError) {
-                    console.warn(`Date parsing error for ${dbColumn}:`, dateError);
-                  }
-                }
-                
-                entry[dbColumn] = value;
-              }
-            }
-
-            // Try to match product and vendor
-            if (entry.product_name) {
-              try {
-                const product = await this.findMatchingProduct(entry.product_name, entry.oem_vendor);
-                if (product) {
-                  entry.product_id = product.id;
-                  entry.vendor_id = product.vendor_id;
-                }
-              } catch (productError) {
-                console.warn(`Could not match product for ${team} team row ${index + 1}:`, productError.message);
-              }
-            }
-
-            // Ensure we have minimal data
-            if (entry.product_name || entry.vendor_name || entry.source) {
-              teamEntries.push(entry);
-            }
-          } catch (rowError) {
-            console.error(`Error processing row ${index + 1} for team ${team}:`, rowError);
-          }
-        }
-        
-        // Insert entries for this team
-        if (teamEntries.length > 0) {
-          const insertedEntries = await db('sheet_entries').insert(teamEntries).returning('*');
-          
-          distributionResults.push({
-            team: team,
-            count: insertedEntries.length,
-            entries: insertedEntries
-          });
-          
-          console.log(`Successfully created ${insertedEntries.length} entries for ${team} team`);
-        }
-      }
-
-      // Update sheet to mark as distributed
-      await db('sheets')
-        .where('id', sheetId)
-        .update({
-          distributed_to_teams: JSON.stringify(teams),
-          updated_at: new Date()
-        });
-
-      return {
-        success: true,
-        distributedTeams: teams,
-        results: distributionResults,
-        totalEntries: distributionResults.reduce((sum, result) => sum + result.count, 0)
-      };
-      
-    } catch (error) {
-      console.error('Error distributing sheet to teams:', error);
-      throw new Error(`Failed to distribute sheet to teams: ${error.message}`);
-    }
-  }
+  // NOTE: distributeSheetToTeams and distributeNewSheetToTeams used to live
+  // here - legacy distribution that clones sheet_entries rows tagged with
+  // the abandoned `assigned_team` string column. Removed along with their
+  // only caller (routes/sheets.js's /:id/distribute-operational, never
+  // called by the frontend): the model they write to is read by nothing
+  // else in the app (every dashboard/stat/AllEntriesView goes through
+  // team_sheets + sheet_responses, written by
+  // services/sheet/SheetDistributionService.js instead), so triggering
+  // either would silently duplicate every entry per team and inflate every
+  // entry-count stat in the app.
 
   /**
    * Get column mapping for consistent processing
@@ -1294,6 +1115,85 @@ class SheetEntryService {
     }
 
     return query;
+  }
+
+  /**
+   * All entries across every sheet, annotated with each entry's sheet's
+   * primary distributed team and that team's response status - powers the
+   * admin "All Entries" view.
+   */
+  static async getAllEntriesForAdmin() {
+    const entries = await db('sheet_entries as se')
+      .leftJoin('sheets as s', 'se.sheet_id', 's.id')
+      .select([
+        'se.id', 'se.product_name', 'se.oem_vendor', 'se.risk_level', 'se.cve',
+        'se.deployed_in_ke', 'se.source', 'se.created_at', 'se.updated_at', 'se.sheet_id',
+        's.title as sheet_title', 's.month_year as sheet_month_year'
+      ])
+      .orderBy('se.id', 'desc');
+
+    const teamAssignments = await db('team_sheets as ts')
+      .join('teams as t', 'ts.team_id', 't.id')
+      .select(['ts.sheet_id', 't.name as team_name', 't.id as team_id']);
+
+    const sheetResponses = await db('sheet_responses as sr')
+      .join('team_sheets as ts', 'sr.team_sheet_id', 'ts.id')
+      .select(['sr.team_sheet_id', 'sr.status', 'sr.comments', 'sr.implementation_date']);
+
+    const teamMap = new Map();
+    teamAssignments.forEach(ta => {
+      if (!teamMap.has(ta.sheet_id)) teamMap.set(ta.sheet_id, []);
+      teamMap.get(ta.sheet_id).push(ta);
+    });
+
+    const responseMap = new Map();
+    sheetResponses.forEach(sr => responseMap.set(sr.team_sheet_id, sr));
+
+    return entries.map(entry => {
+      const teams = teamMap.get(entry.sheet_id) || [];
+      const primaryTeam = teams[0];
+      const responseData = teams.length > 0 ? responseMap.get(teams[0].team_id) : null;
+
+      return {
+        id: entry.id,
+        product_name: entry.product_name,
+        oem_vendor: entry.oem_vendor,
+        risk_level: entry.risk_level,
+        cve: entry.cve,
+        deployed_in_ke: entry.deployed_in_ke || 'N',
+        source: entry.source,
+        created_at: entry.created_at,
+        updated_at: entry.updated_at,
+        sheet_id: entry.sheet_id,
+        sheet_title: entry.sheet_title,
+        sheet_month_year: entry.sheet_month_year,
+        team_name: primaryTeam ? primaryTeam.team_name : 'Unassigned',
+        team_id: primaryTeam ? primaryTeam.team_id : null,
+        status: responseData ? responseData.status : 'pending',
+        comments: responseData ? responseData.comments : null,
+        implementation_date: responseData ? responseData.implementation_date : null
+      };
+    });
+  }
+
+  /**
+   * Build the filters object consumed by filterEntries()/applyFilters() from
+   * an Express req.query, so the same whitelist of recognised query params
+   * lives in one place instead of being re-typed at each caller.
+   */
+  static buildFiltersFromQuery(query) {
+    const filters = {};
+    const passthroughKeys = [
+      'deployed_in_ke', 'status', 'team', 'location', 'site', 'product_name',
+      'vendor_name', 'vendor', 'source', 'cve', 'risk_level', 'month', 'year',
+      'vendor_id', 'product_id'
+    ];
+    passthroughKeys.forEach(key => {
+      if (query[key]) {
+        filters[key] = query[key];
+      }
+    });
+    return filters;
   }
 }
 

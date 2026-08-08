@@ -1,7 +1,24 @@
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || '';
+import apiClient from './api';
+
+// axios with responseType: 'blob' puts the error body in error.response.data
+// as a Blob even when the server sent JSON, so the usual
+// error.response.data.message shortcut silently comes back undefined on a
+// failed report generation. Read it back out as text first.
+async function extractBlobErrorMessage(error, fallback) {
+  const data = error.response?.data;
+  if (data instanceof Blob) {
+    try {
+      const text = await data.text();
+      return JSON.parse(text).message || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return error.response?.data?.message || fallback;
+}
 
 class CISAReportService {
-  
+
   /**
    * Preview CISA advisories for a specific month/year
    * @param {number} month - Month (1-12)
@@ -10,25 +27,11 @@ class CISAReportService {
    */
   async previewAdvisories(month, year, page = 1, pageSize = 10) {
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/admin/preview-cisa-advisories`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ month, year, page, pageSize })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to preview advisories');
-      }
-
-      return await response.json();
+      const response = await apiClient.post('/admin/preview-cisa-advisories', { month, year, page, pageSize });
+      return response.data;
     } catch (error) {
       console.error('Error previewing CISA advisories:', error);
-      throw error;
+      throw new Error(error.response?.data?.message || 'Failed to preview advisories');
     }
   }
 
@@ -40,30 +43,16 @@ class CISAReportService {
    */
   async generateReport(month, year) {
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/admin/generate-cisa-report`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ month, year })
+      const response = await apiClient.post('/admin/generate-cisa-report', { month, year }, {
+        responseType: 'blob'
       });
 
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to generate report');
-      }
-
-      // Get filename from Content-Disposition header
-      const contentDisposition = response.headers.get('Content-Disposition');
-      const filename = contentDisposition 
+      const contentDisposition = response.headers['content-disposition'];
+      const filename = contentDisposition
         ? contentDisposition.split('filename=')[1].replace(/"/g, '')
         : `CISA_Advisories_${month}_${year}.xlsx`;
 
-      // Create blob and download
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
+      const url = window.URL.createObjectURL(response.data);
       const link = document.createElement('a');
       link.href = url;
       link.download = filename;
@@ -75,7 +64,7 @@ class CISAReportService {
       return { success: true, filename };
     } catch (error) {
       console.error('Error generating CISA report:', error);
-      throw error;
+      throw new Error(await extractBlobErrorMessage(error, 'Failed to generate report'));
     }
   }
 

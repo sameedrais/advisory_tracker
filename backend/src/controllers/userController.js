@@ -1,4 +1,6 @@
 const UserService = require('../services/UserService');
+const UserManagementService = require('../services/UserManagementService');
+const db = require('../config/db');
 
 const userController = {
   // Get all users (Admin only)
@@ -161,6 +163,58 @@ const userController = {
     } catch (error) {
       const statusCode = error.message === 'User not found' ? 404 : 500;
       res.status(statusCode).json({ error: error.message });
+    }
+  },
+
+  // Grant a per-user permission override (Admin only)
+  async updateUserPermissions(req, res) {
+    try {
+      const { id } = req.params;
+      const { permissions } = req.body;
+
+      if (!Array.isArray(permissions)) {
+        return res.status(400).json({ error: 'Permissions must be an array' });
+      }
+
+      await UserManagementService.updateUserPermissions(id, permissions);
+      res.json({ message: 'User permissions updated successfully' });
+    } catch (error) {
+      console.error('Error updating user permissions:', error);
+      res.status(500).json({ error: 'Failed to update user permissions' });
+    }
+  },
+
+  // Reassign a user to a different team by team name (Admin only). `users`
+  // has no `team` string column - team membership lives entirely in
+  // `users.team_id` (FK to teams.id), which is what every other consumer
+  // (team_products, team_sheets, admin/teams/stats user counts) reads.
+  async updateUserTeam(req, res) {
+    try {
+      const { id } = req.params;
+      const { team } = req.body;
+
+      let teamId = null;
+      if (team) {
+        const teamRecord = await db('teams')
+          .whereRaw('LOWER(name) = LOWER(?)', [String(team).trim()])
+          .where('is_active', true)
+          .first();
+
+        if (!teamRecord) {
+          return res.status(400).json({ error: `Invalid team: "${team}" is not an active team` });
+        }
+        teamId = teamRecord.id;
+      }
+
+      const updatedUser = await UserManagementService.updateUser(id, { team_id: teamId });
+
+      res.json({
+        message: 'User team assignment updated successfully',
+        user: { ...updatedUser, password: undefined }
+      });
+    } catch (error) {
+      console.error('Error updating user team:', error);
+      res.status(500).json({ error: 'Failed to update user team assignment' });
     }
   }
 };

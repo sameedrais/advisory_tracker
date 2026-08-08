@@ -1,134 +1,16 @@
 const express = require('express');
-const UserManagementService = require('../services/UserManagementService');
-const { requireAuth, requireRole, requirePermission } = require('../middlewares/auth');
 const router = express.Router();
+const { requireAuth, requireRole, requirePermission } = require('../middlewares/auth');
+const userManagementController = require('../controllers/userManagementController');
 
-// Get all users (admin only)
-router.get('/', requireAuth, requireRole(['admin', 'manager']), async (req, res) => {
-  try {
-    const users = await UserManagementService.getAllUsers();
-    res.json(users);
-  } catch (error) {
-    console.error('Error fetching users:', error);
-    res.status(500).json({ error: 'Failed to fetch users' });
-  }
-});
-
-// Create new user (admin/manager only)
-router.post('/', requireAuth, requirePermission('create_users'), async (req, res) => {
-  try {
-    const userData = {
-      ...req.body
-    };
-    
-    const newUser = await UserManagementService.createUser(userData, req.user.id);
-    res.status(201).json(newUser);
-  } catch (error) {
-    console.error('Error creating user:', error);
-    if (error.message.includes('already exists')) {
-      res.status(409).json({ error: error.message });
-    } else {
-      res.status(500).json({ error: 'Failed to create user' });
-    }
-  }
-});
-
-// Update user (admin/manager only)
-router.put('/:id', requireAuth, requirePermission('edit_users'), async (req, res) => {
-  try {
-    const userId = parseInt(req.params.id);
-    const updatedUser = await UserManagementService.updateUser(userId, req.body, req.user.id);
-    res.json(updatedUser);
-  } catch (error) {
-    console.error('Error updating user:', error);
-    res.status(500).json({ error: 'Failed to update user' });
-  }
-});
-
-// Delete user (admin only)
-router.delete('/:id', requireAuth, requireRole(['admin']), async (req, res) => {
-  try {
-    const userId = parseInt(req.params.id);
-    
-    // Prevent self-deletion
-    if (userId === req.user.id) {
-      return res.status(400).json({ error: 'Cannot delete your own account' });
-    }
-    
-    const result = await UserManagementService.deleteUser(userId);
-    res.json(result);
-  } catch (error) {
-    console.error('Error deleting user:', error);
-    res.status(500).json({ error: 'Failed to delete user' });
-  }
-});
-
-// Toggle user active status (admin/manager only)
-router.patch('/:id/status', requireAuth, requirePermission('edit_users'), async (req, res) => {
-  try {
-    const userId = parseInt(req.params.id);
-    const { isActive } = req.body;
-    
-    // Prevent self-deactivation
-    if (userId === req.user.id && !isActive) {
-      return res.status(400).json({ error: 'Cannot deactivate your own account' });
-    }
-    
-    const user = await UserManagementService.toggleUserStatus(userId, isActive);
-    res.json(user);
-  } catch (error) {
-    console.error('Error updating user status:', error);
-    res.status(500).json({ error: 'Failed to update user status' });
-  }
-});
-
-// Get user permissions
-router.get('/:id/permissions', requireAuth, requireRole(['admin', 'manager']), async (req, res) => {
-  try {
-    const userId = parseInt(req.params.id);
-    const permissions = await UserManagementService.getUserPermissions(userId);
-    res.json(permissions);
-  } catch (error) {
-    console.error('Error fetching user permissions:', error);
-    res.status(500).json({ error: 'Failed to fetch user permissions' });
-  }
-});
-
-// Get available roles
-router.get('/roles', requireAuth, requireRole(['admin', 'manager']), async (req, res) => {
-  try {
-    const backendRoles = await UserManagementService.getRoles();
-    
-    res.json(backendRoles);
-  } catch (error) {
-    console.error('Error fetching roles:', error);
-    res.status(500).json({ error: 'Failed to fetch roles' });
-  }
-});
-
-// Get available permissions
-router.get('/permissions', requireAuth, requireRole(['admin', 'manager']), async (req, res) => {
-  try {
-    const permissions = await UserManagementService.getAvailablePermissions();
-    res.json(permissions);
-  } catch (error) {
-    console.error('Error fetching permissions:', error);
-    res.status(500).json({ error: 'Failed to fetch permissions' });
-  }
-});
-
-// Get available teams
-router.get('/teams', requireAuth, requireRole(['admin', 'manager']), async (req, res) => {
-  try {
-    const backendTeams = await UserManagementService.getTeams();
-    
-    const frontendTeams = backendTeams;
-    
-    res.json(frontendTeams);
-  } catch (error) {
-    console.error('Error fetching teams:', error);
-    res.status(500).json({ error: 'Failed to fetch teams' });
-  }
-});
+router.get('/', requireAuth, requireRole(['admin', 'manager']), userManagementController.getAllUsers);
+router.post('/', requireAuth, requirePermission('create_users'), userManagementController.createUser);
+router.put('/:id', requireAuth, requirePermission('edit_users'), userManagementController.updateUser);
+router.delete('/:id', requireAuth, requireRole(['admin']), userManagementController.deleteUser);
+router.patch('/:id/status', requireAuth, requirePermission('edit_users'), userManagementController.updateUserStatus);
+router.get('/:id/permissions', requireAuth, requireRole(['admin', 'manager']), userManagementController.getUserPermissions);
+router.get('/roles', requireAuth, requireRole(['admin', 'manager']), userManagementController.getRoles);
+router.get('/permissions', requireAuth, requireRole(['admin', 'manager']), userManagementController.getPermissions);
+router.get('/teams', requireAuth, requireRole(['admin', 'manager']), userManagementController.getTeams);
 
 module.exports = router;

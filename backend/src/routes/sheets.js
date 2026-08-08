@@ -1,8 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const sheetController = require('../controllers/sheetController');
-const { auth } = require('../middlewares/auth');
-const { requirePermission, requireAnyPermission } = require('../middlewares/rbac');
+const { auth, requireAdmin, requirePermission, requireAnyPermission } = require('../middlewares/auth');
 const { uploadMiddleware } = require('../middlewares/uploadMiddleware');
 
 // All sheet routes require authentication
@@ -16,14 +15,7 @@ router.use(auth);
 // long. `read_sheets` legitimately means "may read sheets", so rather than
 // re-seeding permissions (which would change behaviour for every role at
 // once) these specific cross-team views additionally require admin.
-const requireAdminForCrossTeamView = (req, res, next) => {
-  if (req.user.role !== 'admin') {
-    return res.status(403).json({
-      error: 'Access denied. This view spans all teams and is restricted to administrators.'
-    });
-  }
-  next();
-};
+const requireAdminForCrossTeamView = requireAdmin;
 
 // Admin-only routes for sheet management
 router.get('/', requirePermission('read_sheets'), sheetController.getAllSheets);
@@ -52,7 +44,17 @@ router.delete('/:id', requirePermission('delete_sheets'), sheetController.delete
 // Admin-only distribution routes
 router.post('/:id/distribute', requirePermission('distribute_sheets'), sheetController.distributeSheetToTeams);
 router.post('/:id/distribute-all', requirePermission('distribute_sheets'), sheetController.distributeToAllTeams);
-router.post('/:id/distribute-operational', requirePermission('distribute_sheets'), sheetController.distributeSheetToOperationalTeams);
+
+// NOTE: POST /:id/distribute-operational used to live here, calling
+// sheetController.distributeSheetToOperationalTeams ->
+// SheetEntryService.distributeSheetToTeams. Removed: that legacy path
+// clones sheet_entries rows tagged with the abandoned `assigned_team`
+// string column, a model no dashboard/stat/AllEntriesView reads (they all
+// go through team_sheets + sheet_responses, the model distributeToAllTeams
+// above actually writes). No frontend ever called this route; if it had
+// been, it would silently duplicate every entry per team and inflate every
+// entry-count stat in the app - actively harmful, not just redundant. Same
+// reasoning as the sibling admin.js cleanup above it.
 
 // Team member routes for working with sheets
 router.post('/:id/start', requireAnyPermission(['fill_sheets']), sheetController.startTeamSheet);

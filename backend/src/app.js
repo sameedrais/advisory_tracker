@@ -100,6 +100,13 @@ app.use((error, req, res, next) => {
     return res.status(400).json({ error: 'Malformed JSON in request body' });
   }
 
+  // Typed errors (utils/errors.js) thrown from a handler wrapped in
+  // utils/asyncHandler carry their own status code, so newer code can throw
+  // `new NotFoundError(...)` instead of hand-matching error.message strings.
+  if (typeof error.statusCode === 'number') {
+    return res.status(error.statusCode).json({ error: error.message });
+  }
+
   res.status(500).json({ error: 'Something went wrong!' });
 });
 

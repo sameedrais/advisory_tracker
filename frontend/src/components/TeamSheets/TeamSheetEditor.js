@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
 import authService from '../../services/authService';
-import TagInput from '../common/TagInput';
+import EntryRow from './EntryRow';
+import { sortEntries } from '../../utils/sheetSort';
+import { applyFieldChange } from '../../utils/responseRules';
 import '../common/PageHeader.css';
 import './TeamSheetEditor.css';
 
@@ -46,81 +48,6 @@ const TeamSheetEditor = () => {
       Object.values(timeouts).forEach(clearTimeout);
     };
   }, []);
-
-  const RISK_RANK = {
-    Critical: 4,
-    High: 3,
-    Medium: 2,
-    Low: 1
-  };
-
-  const DEPLOYED_RANK = {
-    Y: 1,
-    N: 0
-  };
-
-  const STATUS_RANK = {
-    'Not Started': 1,
-    'In Progress': 2,
-    'Blocked': 3,
-    'Completed': 4
-  };
-
-
-  const getSortableValue = (entry, column) => {
-    const entryId = entry.original_entry_id || entry.id;
-
-    switch (column) {
-      case 'vendor':
-        return (entry.vendor_name || entry.oem_vendor || '').toLowerCase();
-
-      case 'product':
-        return (entry.product_name || '').toLowerCase();
-
-      case 'risk':
-        return RISK_RANK[entry.original_risk_level || entry.risk_level] || 0;
-
-      case 'deployed':
-        return DEPLOYED_RANK[responses[entryId]?.deployed_in_ke] ?? -1;
-
-      case 'impl_date': {
-        const date = responses[entryId]?.implementation_date;
-        return date ? new Date(date).getTime() : null;
-      }
-
-      case 'status':
-        return STATUS_RANK[responses[entryId]?.current_status] || 0;
-
-      default:
-        return '';
-    }
-  };
-
-  const sortEntries = (entriesToSort) => {
-    if (!sortConfig.column) return entriesToSort;
-
-    const sorted = [...entriesToSort].sort((a, b) => {
-      const valA = getSortableValue(a, sortConfig.column);
-      const valB = getSortableValue(b, sortConfig.column);
-
-      if (sortConfig.column === 'impl_date'){
-        if (valA === null & valB === null) return 0;
-
-        if (valA === null) return 1;
-
-        if (valB === null) return -1;
-
-        return sortConfig.direction === 'asc' ? valB - valA : valA - valB;
-      }
-
-
-      if (valA < valB) return sortConfig.direction === 'asc' ? -1 : 1;
-      if (valA > valB) return sortConfig.direction === 'asc' ? 1 : -1;
-      return 0;
-    });
-
-    return sorted;
-  };
 
   const handleSort = (column) => {
     setSortConfig((prev) => {
@@ -418,52 +345,9 @@ const TeamSheetEditor = () => {
   };
 
   const handleResponseChange = (entryId, field, value) => {
-    console.log(`🔄 Changing field "${field}" to "${value}" for entry ${entryId}`);
-    
     setResponses(prev => {
-      const newResponses = {
-        ...prev,
-        [entryId]: {
-          ...prev[entryId],
-          [field]: value
-        }
-      };
-
-      // Auto-mark columns as "N/A" when "Deployed in KE?" is "No"
-      if (field === 'deployed_in_ke' && value === 'N') {
-        console.log(`📝 Setting all fields to N/A for entry ${entryId} because deployed_in_ke = N`);
-        newResponses[entryId].sites = [];
-        newResponses[entryId].current_status = 'N/A';
-        newResponses[entryId].vendor_contacted = 'N/A';
-        newResponses[entryId].vendor_contact_date = '';
-        newResponses[entryId].patching_est_release_date = '';
-        newResponses[entryId].implementation_date = '';
-        newResponses[entryId].compensatory_controls_provided = 'N/A';
-        newResponses[entryId].compensatory_controls_details = '';
-        newResponses[entryId].estimated_time = 'N/A';
-        newResponses[entryId].patching = 'N/A';
-        console.log(`✅ Updated response for entry ${entryId}:`, newResponses[entryId]);
-      }
-
-      // Clear related fields when parent field changes
-      if (field === 'vendor_contacted' && value !== 'Y') {
-        newResponses[entryId].vendor_contact_date = '';
-      }
-      
-      if (field === 'compensatory_controls_provided' && value !== 'Y') {
-        newResponses[entryId].compensatory_controls_details = '';
-        newResponses[entryId].estimated_time = '';
-      }
-      
-      if (field === 'current_status' && !['In Progress', 'Completed', 'Blocked'].includes(value)) {
-        newResponses[entryId].implementation_date = '';
-      }
-
-      // Clear patching-related fields when patching is set to "No" or "N/A"
-      if (field === 'patching' && (value === 'N' || value === 'N/A' || value === 'No')) {
-        newResponses[entryId].patching_est_release_date = '';
-        newResponses[entryId].implementation_date = '';
-      }
+      const updatedResponse = applyFieldChange(prev[entryId] || {}, field, value);
+      const newResponses = { ...prev, [entryId]: updatedResponse };
 
       // Debounce auto-save per entry: cancel any save still pending for
       // this entry before scheduling the new one, so only the latest edit
@@ -473,29 +357,11 @@ const TeamSheetEditor = () => {
       }
       autoSaveTimeoutsRef.current[entryId] = setTimeout(() => {
         delete autoSaveTimeoutsRef.current[entryId];
-        autoSaveEntry(entryId, newResponses[entryId]);
+        autoSaveEntry(entryId, updatedResponse);
       }, 400);
 
       return newResponses;
     });
-  };
-
-  // Helper function to check if a field should be disabled when "Deployed in KE?" is "No"
-  const isFieldDisabledWhenNotDeployed = (entryId, fieldName) => {
-    const isNotDeployed = responses[entryId]?.deployed_in_ke === 'N';
-    const fieldsToDisable = [
-      'sites',
-      'current_status', 
-      'vendor_contacted', 
-      'vendor_contact_date', 
-      'patching_est_release_date', 
-      'implementation_date',
-      'compensatory_controls_provided', 
-      'compensatory_controls_details', 
-      'estimated_time', 
-      'patching'
-    ];
-    return isNotDeployed && fieldsToDisable.includes(fieldName);
   };
 
   // Helper function to format time ago
@@ -900,225 +766,22 @@ const TeamSheetEditor = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {sortEntries(getCurrentEntries()).map((entry) => {
+                  {sortEntries(getCurrentEntries(), sortConfig, responses).map((entry) => {
                     const entryId = entry.original_entry_id || entry.id;
-                    const r = responses[entryId] || {};
-                    const isCompleted = sheet.assignment_status === 'completed';
-                    const notDeployed = r.deployed_in_ke === 'N';
-                    const isDeployed = r.deployed_in_ke === 'Y';
-                    const riskLevel = entry.original_risk_level || entry.risk_level;
-                    const riskClass = riskLevel ? riskLevel.toLowerCase() : 'unknown';
-                    const isHighlighted = highlightedEntryId === entryId;
-                    const rowClasses = [
-                      isDeployed ? 'row-deployed-yes' : '',
-                      isHighlighted ? 'row-highlighted' : ''
-                    ].filter(Boolean).join(' ');
+                    const monthYearLabel = sheet && sheet.month_year
+                      ? new Date(sheet.month_year).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+                      : 'N/A';
 
                     return (
-                      <tr
+                      <EntryRow
                         key={entry.id}
-                        id={`entry-${entryId}`}
-                        className={rowClasses}
-                      >
-                        {/* OEM/Vendor */}
-                        <td className="cell-primary">{entry.vendor_name || entry.oem_vendor || 'N/A'}</td>
-
-                        {/* Product Name */}
-                        <td>
-                          <div className="cell-primary">{entry.product_name || 'N/A'}</div>
-                          {entry.product_category && <div className="cell-muted">{entry.product_category}</div>}
-                        </td>
-
-                        {/* Source */}
-                        <td>
-                          {entry.source ? (
-                            <a href={entry.source} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>
-                              {entry.source.includes('cisa.gov') ? 'CISA Advisory' : 'Source Link'}
-                            </a>
-                          ) : (
-                            <span className="cell-muted">N/A</span>
-                          )}
-                        </td>
-
-                        {/* Risk Level */}
-                        <td><span className={`risk-chip risk-${riskClass}`}>{riskLevel || 'N/A'}</span></td>
-
-                        {/* CVE */}
-                        <td className="cell-muted cve-cell" title={entry.cve || ''}>{entry.cve || 'N/A'}</td>
-
-                        {/* Deployed in KE */}
-                        <td>
-                          <select
-                            value={r.deployed_in_ke || 'N'}
-                            onChange={(e) => handleResponseChange(entryId, 'deployed_in_ke', e.target.value)}
-                            disabled={isCompleted}
-                          >
-                            <option value="Y">Yes</option>
-                            <option value="N">No</option>
-                          </select>
-                        </td>
-
-                        {/* Site(s) */}
-                        <td>
-                          {notDeployed ? (
-                            <span className="cell-muted">N/A</span>
-                          ) : (
-                            <TagInput
-                              value={r.sites || []}
-                              onChange={(sites) => handleResponseChange(entryId, 'sites', sites)}
-                              disabled={isCompleted}
-                              placeholder="Add site..."
-                            />
-                          )}
-                        </td>
-
-                        {/* Patching (Est. Release Date & Implementation Date) */}
-                        <td>
-                          <div className="patching-cell">
-                            {notDeployed ? (
-                              <span className="cell-muted">N/A</span>
-                            ) : (
-                              <>
-                                {(r.vendor_contacted === 'Y' || r.current_status === 'In Progress') ? (
-                                  <input
-                                    type="date"
-                                    value={r.patching_est_release_date || ''}
-                                    onChange={(e) => handleResponseChange(entryId, 'patching_est_release_date', e.target.value)}
-                                    disabled={isCompleted}
-                                  />
-                                ) : (
-                                  <span className="cell-muted">-</span>
-                                )}
-                                {['In Progress', 'Completed', 'Blocked'].includes(r.current_status) ? (
-                                  <input
-                                    type="date"
-                                    className={isCompleted ? 'field-editable' : ''}
-                                    value={r.implementation_date || ''}
-                                    onChange={(e) => handleResponseChange(entryId, 'implementation_date', e.target.value)}
-                                    disabled={false} // Always allow implementation date updates
-                                  />
-                                ) : (
-                                  <span className="cell-muted">-</span>
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Vendor Contacted */}
-                        <td>
-                          {notDeployed ? (
-                            <span className="cell-muted">N/A</span>
-                          ) : (
-                            <>
-                              <select
-                                value={r.vendor_contacted || ''}
-                                onChange={(e) => handleResponseChange(entryId, 'vendor_contacted', e.target.value)}
-                                disabled={isCompleted}
-                              >
-                                <option value="">Select</option>
-                                <option value="Y">Yes</option>
-                                <option value="N">No</option>
-                              </select>
-                              {r.vendor_contacted === 'Y' && (
-                                <input
-                                  type="date"
-                                  className="field-stacked"
-                                  value={r.vendor_contact_date || ''}
-                                  onChange={(e) => handleResponseChange(entryId, 'vendor_contact_date', e.target.value)}
-                                  disabled={isCompleted}
-                                />
-                              )}
-                            </>
-                          )}
-                        </td>
-
-                        {/* Compensatory Controls */}
-                        <td>
-                          {notDeployed ? (
-                            <span className="cell-muted">N/A</span>
-                          ) : (
-                            <>
-                              <select
-                                value={r.compensatory_controls_provided || ''}
-                                onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_provided', e.target.value)}
-                                disabled={isCompleted}
-                              >
-                                <option value="">Select</option>
-                                <option value="Y">Yes</option>
-                                <option value="N">No</option>
-                                <option value="N/A">Not Applicable</option>
-                              </select>
-                              {r.compensatory_controls_provided === 'Y' && (
-                                <>
-                                  <textarea
-                                    className="field-stacked"
-                                    rows="1"
-                                    placeholder="Control details..."
-                                    value={r.compensatory_controls_details || ''}
-                                    onChange={(e) => handleResponseChange(entryId, 'compensatory_controls_details', e.target.value)}
-                                    disabled={isCompleted}
-                                  />
-                                  <input
-                                    type="text"
-                                    className="field-stacked"
-                                    placeholder="Est. time"
-                                    value={r.estimated_time || ''}
-                                    onChange={(e) => handleResponseChange(entryId, 'estimated_time', e.target.value)}
-                                    disabled={isCompleted}
-                                  />
-                                </>
-                              )}
-                            </>
-                          )}
-                        </td>
-
-                        {/* Status */}
-                        <td>
-                          {notDeployed ? (
-                            <span className="cell-muted">N/A</span>
-                          ) : (
-                            <div className="status-select-wrap">
-                              <select
-                                className={
-                                  r.current_status === 'Completed' ? 'status-completed' :
-                                  r.current_status === 'In Progress' ? 'status-in-progress' :
-                                  r.current_status === 'Blocked' ? 'status-blocked' : ''
-                                }
-                                value={r.current_status || ''}
-                                onChange={(e) => handleResponseChange(entryId, 'current_status', e.target.value)}
-                                disabled={false} // Always allow status updates
-                              >
-                                <option value="">Select Status</option>
-                                <option value="Not Started">Not Started</option>
-                                <option value="In Progress">In Progress</option>
-                                <option value="Blocked">Blocked</option>
-                                <option value="Completed">Completed</option>
-                              </select>
-                              {isCompleted && <div className="field-editable-hint"><i className="fas fa-unlock"></i>Editable</div>}
-                            </div>
-                          )}
-                        </td>
-
-                        {/* Comments */}
-                        <td>
-                          <textarea
-                            rows="1"
-                            placeholder="Add any notes..."
-                            value={r.comments || ''}
-                            onChange={(e) => handleResponseChange(entryId, 'comments', e.target.value)}
-                            disabled={false} // Always allow comments updates
-                          />
-                          {isCompleted && <div className="field-editable-hint"><i className="fas fa-unlock"></i>Editable</div>}
-                        </td>
-
-                        {/* Month/Year */}
-                        <td className="cell-muted">
-                          {sheet && sheet.month_year
-                            ? new Date(sheet.month_year).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
-                            : 'N/A'}
-                        </td>
-                      </tr>
+                        entry={entry}
+                        response={responses[entryId]}
+                        isCompleted={sheet.assignment_status === 'completed'}
+                        isHighlighted={highlightedEntryId === entryId}
+                        monthYearLabel={monthYearLabel}
+                        onResponseChange={handleResponseChange}
+                      />
                     );
                   })}
                 </tbody>

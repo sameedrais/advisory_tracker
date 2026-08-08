@@ -1,17 +1,18 @@
 import axios from 'axios';
 import apiClient from './api';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:3000/api';
-
 const authService = {
-  // Login user
+  // Login user. Deliberately bare axios, not apiClient - apiClient's 401
+  // interceptor hard-redirects to /login on any 401, which is exactly right
+  // for an expired session but would blow away the login form (and the
+  // "wrong password" toast Login.js wants to show) on every failed attempt.
   login: async (email, password) => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/users/login`, {
+      const response = await axios.post(`${apiClient.defaults.baseURL}/users/login`, {
         email,
         password
       });
-      
+
       if (response.data.token) {
         localStorage.setItem('token', response.data.token);
         localStorage.setItem('user', JSON.stringify(response.data.user));

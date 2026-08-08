@@ -3,6 +3,7 @@ const router = express.Router();
 const teamController = require('../controllers/teamController');
 const { auth, requirePermission, requireAnyPermission } = require('../middlewares/auth');
 const { uploadMiddleware } = require('../middlewares/uploadMiddleware');
+const { requireOwnTeamName } = require('../middlewares/teamScope');
 const SheetEntryService = require('../services/SheetEntryService');
 const TeamService = require('../services/TeamService');
 
@@ -36,22 +37,9 @@ router.get('/stats', requirePermission('manage_teams'), async (req, res) => {
 });
 
 // Get entries by team (for team members and admins)
-router.get('/:teamName/entries', async (req, res) => {
+router.get('/:teamName/entries', requireOwnTeamName('teamName'), async (req, res) => {
   try {
     const { teamName } = req.params;
-    const { user } = req;
-
-    // Check if user has permission to view this team's entries. req.user
-    // only ever carries team_id (see requireAuth), never a `team` name
-    // field, so comparing user.team here always failed closed - every
-    // non-admin request to their OWN team's entries was rejected too.
-    if (user.role !== 'admin') {
-      const db = require('../config/db');
-      const userTeam = user.team_id ? await db('teams').where('id', user.team_id).first() : null;
-      if (!userTeam || userTeam.name.toLowerCase() !== String(teamName).toLowerCase()) {
-        return res.status(403).json({ error: 'You can only view entries for your own team' });
-      }
-    }
 
     const filters = {
       search: req.query.search,

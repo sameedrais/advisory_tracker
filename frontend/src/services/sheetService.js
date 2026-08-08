@@ -1,25 +1,6 @@
-import axios from 'axios';
+import apiClient from './api';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:3000/api';
-
-// Create axios instance with default config
-const apiClient = axios.create({
-  baseURL: API_BASE_URL,
-});
-
-// Add auth token to requests
-apiClient.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
+const API_BASE_URL = apiClient.defaults.baseURL;
 
 const sheetService = {
   // Upload sheet file
@@ -170,16 +151,6 @@ const sheetService = {
     }
   },
 
-  // Team member: Complete a team sheet
-  completeTeamSheet: async (sheetId) => {
-    try {
-      const response = await apiClient.post(`/sheets/${sheetId}/complete`);
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || { message: 'Failed to complete team sheet' };
-    }
-  },
-
   // Admin: Unlock team sheet (reset from completed back to in_progress)
   unlockTeamSheet: async (sheetId, teamId, reason = '') => {
     try {
@@ -280,28 +251,6 @@ const sheetService = {
       console.error('Error response:', error.response);
       console.error('Error message:', error.message);
       throw error.response?.data || { message: 'Failed to fetch sheets with team status' };
-    }
-  },
-
-  // Admin-only: Distribute sheet to operational teams
-  distributeToOperationalTeams: async (sheetId) => {
-    try {
-      const response = await apiClient.post(`/admin/sheets/${sheetId}/distribute-to-teams`);
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || { message: 'Failed to distribute sheet to teams' };
-    }
-  },
-
-  // Admin-only: Distribute sheet to specific teams
-  distributeToSpecificTeams: async (sheetId, teamNames) => {
-    try {
-      const response = await apiClient.post(`/admin/sheets/${sheetId}/distribute-to-teams`, {
-        teams: teamNames
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || { message: 'Failed to distribute sheet to specific teams' };
     }
   },
 

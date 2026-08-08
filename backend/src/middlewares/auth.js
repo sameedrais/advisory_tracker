@@ -26,14 +26,14 @@ const requireAuth = async (req, res, next) => {
     // This used to read ONLY the user_permissions table, which is empty in
     // every environment - so req.user.permissions was always [] and every
     // route guarded by requirePermission() below was admin-only in practice,
-    // no matter what the seeds granted. Meanwhile middlewares/rbac.js (used by
-    // routes/sheets.js) reads role_permissions, which IS populated. The same
-    // permission name therefore passed in one file and failed in the other,
-    // so non-admin roles were denied permissions the seed granted them on
-    // every route guarded through this file while succeeding on sheet routes.
+    // no matter what the seeds granted. A second middleware module
+    // (middlewares/rbac.js, since removed - every route now goes through
+    // this file) read role_permissions instead, which IS populated, so the
+    // same permission name passed in one file and failed in the other.
     //
-    // Both stores are now consulted: role_permissions provides the baseline
-    // for the user's role, user_permissions layers per-user overrides on top.
+    // Both stores are now consulted here: role_permissions provides the
+    // baseline for the user's role, user_permissions layers per-user
+    // overrides on top.
     const [userPermissions, rolePermissions] = await Promise.all([
       db('user_permissions').select('permission').where('user_id', user.id),
       db('role_permissions')
@@ -63,13 +63,27 @@ const requireRole = (allowedRoles) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
-    
+
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({ error: 'Insufficient permissions. Required role: ' + allowedRoles.join(' or ') });
     }
-    
+
     next();
   };
+};
+
+// Shorthand for the common `requireRole(['admin'])` case, and the single
+// admin middleware for views that span every team (was duplicated as
+// requireAdminForCrossTeamView in routes/sheets.js and inline role checks
+// in routes/team-responses.js).
+const requireAdmin = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Access denied. This action is restricted to administrators.' });
+  }
+  next();
 };
 
 const requirePermission = (requiredPermission) => {
@@ -118,6 +132,7 @@ module.exports = {
   auth,
   requireAuth,
   requireRole,
+  requireAdmin,
   requirePermission,
   requireAnyPermission,
   requireOwnershipOrAdmin: () => {

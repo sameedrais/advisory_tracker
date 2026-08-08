@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'react-toastify';
 import { FaEye, FaEyeSlash, FaLock } from 'react-icons/fa';
+import apiClient from '../../services/api';
 
 const ChangePassword = ({ onCancel }) => {
   const [formData, setFormData] = useState({
@@ -50,35 +51,21 @@ const ChangePassword = ({ onCancel }) => {
     setLoading(true);
 
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:3000/api/password/change', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          currentPassword: formData.currentPassword,
-          newPassword: formData.newPassword
-        })
+      await apiClient.put('/password/change', {
+        currentPassword: formData.currentPassword,
+        newPassword: formData.newPassword
       });
 
-      const data = await response.json();
-
-      if (response.ok) {
-        toast.success('Password changed successfully');
-        setFormData({
-          currentPassword: '',
-          newPassword: '',
-          confirmPassword: ''
-        });
-        onCancel && onCancel();
-      } else {
-        toast.error(data.error || 'Failed to change password');
-      }
+      toast.success('Password changed successfully');
+      setFormData({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: ''
+      });
+      onCancel && onCancel();
     } catch (error) {
       console.error('Error changing password:', error);
-      toast.error('An error occurred while changing password');
+      toast.error(error.response?.data?.error || 'An error occurred while changing password');
     } finally {
       setLoading(false);
     }

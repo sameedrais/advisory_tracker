@@ -5,6 +5,7 @@ import sheetService from '../../services/sheetService';
 import authService from '../../services/authService';
 import apiClient from '../../services/api';
 import PageHeader from '../common/PageHeader';
+import { formatDate } from '../../utils/helpers';
 
 const SheetUpload = () => {
   const [file, setFile] = useState(null);
@@ -188,11 +189,6 @@ const SheetUpload = () => {
     } finally {
       setDeletingSheet(null);
     }
-  };
-
-  const formatDate = (dateString) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString();
   };
 
   const getStatusBadgeClass = (status) => {

@@ -1,5 +1,5 @@
 const SheetService = require('../services/SheetService');
-const SheetEntryService = require('../services/SheetEntryService');
+const UserManagementService = require('../services/UserManagementService');
 
 const sheetController = {
   // Get all sheets (Admin only)
@@ -132,19 +132,6 @@ const sheetController = {
     }
   },
 
-  // Create sheet without file upload (for testing)
-  async createBasicSheet(req, res) {
-    try {
-      const createdBy = req.user.id;
-      const result = await SheetService.createMonthlySheet(req.body, createdBy);
-      res.status(201).json(result);
-    } catch (error) {
-      let statusCode = 500;
-      if (error.message.includes('already exists')) statusCode = 409;
-      res.status(statusCode).json({ error: error.message });
-    }
-  },
-
   // Update sheet (Admin only, before distribution)
   async updateSheet(req, res) {
     try {
@@ -188,25 +175,6 @@ const sheetController = {
       let statusCode = 500;
       if (error.message.includes('not found')) statusCode = 404;
       else if (error.message.includes('already distributed')) statusCode = 400;
-      res.status(statusCode).json({ error: error.message });
-    }
-  },
-
-  // Distribute sheet entries to operational teams (Admin only)
-  async distributeSheetToOperationalTeams(req, res) {
-    try {
-      const { id } = req.params;
-      const distributedBy = req.user.id;
-
-      const result = await SheetEntryService.distributeSheetToTeams(id, distributedBy);
-      res.json({ 
-        message: 'Sheet entries distributed to operational teams successfully', 
-        result 
-      });
-    } catch (error) {
-      let statusCode = 500;
-      if (error.message.includes('not found')) statusCode = 404;
-      else if (error.message.includes('No entries found')) statusCode = 400;
       res.status(statusCode).json({ error: error.message });
     }
   },
@@ -543,6 +511,32 @@ const sheetController = {
       let statusCode = 500;
       if (error.message.includes('not found')) statusCode = 404;
       else if (error.message.includes('already assigned')) statusCode = 409;
+      res.status(statusCode).json({ error: error.message });
+    }
+  },
+
+  // Assign a sheet to specific users directly (Admin only)
+  async assignSheetToUsers(req, res) {
+    try {
+      const { sheetId } = req.params;
+      const { userIds } = req.body;
+      const assignedBy = req.user.id;
+
+      if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
+        return res.status(400).json({ error: 'User IDs array is required' });
+      }
+
+      const result = await UserManagementService.assignSheetToUsers(parseInt(sheetId), userIds, assignedBy);
+
+      res.json({
+        message: `Sheet successfully assigned to ${userIds.length} users`,
+        result
+      });
+    } catch (error) {
+      console.error('Error assigning sheet to users:', error);
+      let statusCode = 500;
+      if (error.message.includes('not found')) statusCode = 404;
+      else if (error.message.includes('No valid users')) statusCode = 400;
       res.status(statusCode).json({ error: error.message });
     }
   }

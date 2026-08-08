@@ -176,6 +176,11 @@ class Sheet extends BaseModel {
     return this.findByMonth(year, month);
   }
 
+  static async getSheetsByStatus(status) {
+    const db = require('../config/db');
+    return db(this.tableName).where('status', status).orderBy('created_at', 'desc');
+  }
+
   static async findAll() {
     const db = require('../config/db');
     return db(this.tableName).select('*').orderBy('month_year', 'desc');

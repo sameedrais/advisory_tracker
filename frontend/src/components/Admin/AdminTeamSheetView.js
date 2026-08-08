@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
-import sseService from '../../services/sseService';
 import NotificationPanel from '../common/NotificationPanel';
+import { formatDate } from '../../utils/helpers';
 import '../common/PageHeader.css';
 import './AdminTeamSheetView.css';
 
@@ -16,10 +16,13 @@ const AdminTeamSheetView = () => {
   const [isAutoRefresh, setIsAutoRefresh] = useState(true);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [sseConnected, setSseConnected] = useState(false);
+  // Never actually wired to a live connection (sseService was unused dead
+  // code and has been removed) - the indicator this feeds always reads
+  // "Disconnected". Left as static state rather than removed outright since
+  // the render below still displays it.
+  const [sseConnected] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [highlightedEntryId, setHighlightedEntryId] = useState(null);
-  const intervalRef = useRef(null);
   const hasLoadedRef = useRef(false);
 
   // Filter states
@@ -122,10 +125,6 @@ const AdminTeamSheetView = () => {
     return date.toLocaleDateString();
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleDateString();
-  };
 
   // Filter responses based on current filters
   const applyFilters = useCallback(() => {

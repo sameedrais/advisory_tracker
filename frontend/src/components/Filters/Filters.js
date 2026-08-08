@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import sheetService from '../../services/sheetService';
 import PageHeader from '../common/PageHeader';
+import { getRiskBadgeClass } from '../../utils/helpers';
 
 const Filters = () => {
   const [filters, setFilters] = useState({
@@ -73,20 +74,6 @@ const Filters = () => {
       site: ''
     });
     setFilteredEntries([]);
-  };
-
-  const getRiskBadgeClass = (riskLevel) => {
-    switch (riskLevel?.toLowerCase()) {
-      case 'high':
-      case 'critical':
-        return 'bg-danger';
-      case 'medium':
-        return 'bg-warning text-dark';
-      case 'low':
-        return 'bg-success';
-      default:
-        return 'bg-secondary';
-    }
   };
 
   const hasActiveFilters = Object.values(filters).some(value => value && value.trim() !== '');
