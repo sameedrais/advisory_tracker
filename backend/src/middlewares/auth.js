@@ -11,7 +11,11 @@ const requireAuth = async (req, res, next) => {
     }
 
     // console.log("trying to parse jwt token")
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Pinning the algorithm stops a token forged with alg:"none" or a
+    // different algorithm the server never intended to accept from ever
+    // reaching verification - jwt.verify() without this option will accept
+    // whatever algorithm the token's own (attacker-controlled) header claims.
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     // console.log("decoded is",decoded)
     const user = await db('users')
       .select('users.id', 'users.username', 'users.email', 'roles.name as role', 'users.is_active', 'users.team_id')

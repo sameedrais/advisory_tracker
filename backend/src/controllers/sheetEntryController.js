@@ -240,11 +240,18 @@ const sheetEntryController = {
         return res.status(404).json({ message: 'Sheet entry not found' });
       }
 
-      // Only admins or users from a team the entry's sheet was actually
-      // distributed to may delete it.
-      if (!(await userOwnsSheet(req.user, existingEntries[0].sheet_id))) {
+      // sheet_entries rows are the SHARED master advisory record - same
+      // reasoning as PUT /:id above (updateEntry). The team-ownership check
+      // this used to have alone is meaningless here: every sheet is
+      // distributed to every team, so it always passed, and any team member
+      // could delete the master record for every team at once - a
+      // security-relevant advisory would simply vanish from every
+      // dashboard, admin view and report with no trace. Verified during the
+      // Phase 3 security pass: a plain team_member request deleted an
+      // advisory entry it had no special ownership of.
+      if (req.user.role !== 'admin') {
         return res.status(403).json({
-          message: 'Access denied. This entry is not assigned to your team.'
+          message: 'Access denied. Only administrators can delete the shared advisory record.'
         });
       }
 

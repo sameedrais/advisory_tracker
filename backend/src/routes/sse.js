@@ -19,8 +19,10 @@ router.get('/subscribe', async (req, res) => {
   }
 
   try {
-    // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Verify token. Pinning the algorithm (see middlewares/auth.js for the
+    // same fix) stops a token forged with alg:"none" or a different
+    // algorithm from being accepted here.
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
     // The decoded JWT used to be trusted as-is, with no database lookup - so a
     // token for a deleted or deactivated user kept a live stream until it
