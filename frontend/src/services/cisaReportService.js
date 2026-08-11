@@ -27,7 +27,10 @@ class CISAReportService {
    */
   async previewAdvisories(month, year, page = 1, pageSize = 10) {
     try {
-      const response = await apiClient.post('/admin/preview-cisa-advisories', { month, year, page, pageSize });
+      // Longer timeout than apiClient's default 10s - scraping CISA's paginated
+      // site plus enriching each advisory's page can take well over 10s for
+      // months with many advisories (matches the reminders flow's timeout).
+      const response = await apiClient.post('/admin/preview-cisa-advisories', { month, year, page, pageSize }, { timeout: 120000 });
       return response.data;
     } catch (error) {
       console.error('Error previewing CISA advisories:', error);
@@ -43,8 +46,11 @@ class CISAReportService {
    */
   async generateReport(month, year) {
     try {
+      // Same rationale as previewAdvisories - the underlying scrape can take
+      // well over the default 10s timeout for months with many advisories.
       const response = await apiClient.post('/admin/generate-cisa-report', { month, year }, {
-        responseType: 'blob'
+        responseType: 'blob',
+        timeout: 120000
       });
 
       const contentDisposition = response.headers['content-disposition'];
